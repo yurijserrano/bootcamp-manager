@@ -1,7 +1,7 @@
 package br.com.yuriserrano.bootcampmanager.model;
 
 public abstract class Content {
-    
+
     private final long id;
     private final String title;
     private final String description;
