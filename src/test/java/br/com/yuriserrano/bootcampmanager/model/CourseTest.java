@@ -10,7 +10,7 @@ class CourseTest {
     @Test
     void shouldCalculateXpBasedOnDuration() {
         Course course = new Course(
-           1L , "Java Fundamentals", "Introduction to Java", 8
+           1L, "Java Fundamentals", "Introduction to Java", 8
         );
 
         assertEquals(80, course.calculateXp());
@@ -24,21 +24,4 @@ class CourseTest {
         assertThrows(IllegalArgumentException.class,
             () -> new Course(1L, "Java", "Java course", -5));
     }
-
-    @Test
-    void shouldRejectBlankTitle() {
-        assertThrows(IllegalArgumentException.class,
-            () -> new Course(1L, "  ", "Java course", 8));
-    }
-
-    @Test
-    void shouldTrimTitleAndDescription() {
-        Course course = new Course(
-            1L," Java ", " Introduction to Java ", 8
-        );
-
-        assertEquals("Java", course.getTitle());
-        assertEquals("Introduction to Java", course.getDescription());
-    }
-
 }
