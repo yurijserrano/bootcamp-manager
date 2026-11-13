@@ -1,7 +1,7 @@
 package br.com.yuriserrano.bootcampmanager.model;
 
 /**
- * Represents a learning course that awards experience points
+ * Represents a {@link Content} activity that awards experience points
  * based on its duration in hours.
  */
 public class Course extends Content {
@@ -34,6 +34,11 @@ public class Course extends Content {
         return durationHours;
     }
 
+    /**
+     * {@inheritDoc}
+     *
+     * <p> Each course hour awards {@value #XP_PER_HOUR} XP.</p>
+     */
     @Override
     public int calculateXp() {
         return durationHours * XP_PER_HOUR;

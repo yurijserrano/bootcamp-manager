@@ -56,9 +56,8 @@ class ContentTest {
         assertEquals(42L, content.getId());
     }
 
-
     /**
-     * Concrete test implementation used to exercise {@link Content}
+     * Concrete test implementation used to exercise {@link Content}.
      */
     private static final class TestContent extends Content {
         private TestContent(long id, String title, String description) {

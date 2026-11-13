@@ -36,5 +36,10 @@ public abstract class Content {
         return description;
     }
 
+    /**
+     * Calculates the experience points awarded for completing this content.
+     *
+     * @return the experience points awarded
+     */
     public abstract int calculateXp();
 }
