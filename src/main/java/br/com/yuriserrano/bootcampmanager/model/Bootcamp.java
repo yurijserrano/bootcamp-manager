@@ -2,6 +2,11 @@ package br.com.yuriserrano.bootcampmanager.model;
 
 import java.time.LocalDate;
 
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+
 /**
  * Represents a learning program with a defined date range.
  */
@@ -12,6 +17,7 @@ public class Bootcamp {
     private final String description;
     private final LocalDate startDate;
     private final LocalDate endDate;
+    private final Map<Long, Content> contents = new LinkedHashMap<>();
 
     /**
      * Creates a bootcamp with the specified information and dates.
@@ -77,5 +83,32 @@ public class Bootcamp {
 
     public LocalDate getEndDate() {
         return endDate;
+    }
+
+    /**
+     * Adds a {@link Content} item to this bootcamp.
+     *
+     * @param content the content to add
+     * @throws IllegalArgumentException if content is null or its ID
+     *                                  is already registered in this bootcamp
+     */
+    public void addContent(Content content) {
+        if (content == null) {
+            throw new IllegalArgumentException("Content cannot be null");
+        }
+
+        if (contents.putIfAbsent(content.getId(), content) != null) {
+            throw new IllegalArgumentException("Content ID is already registered in this bootcamp");
+        }
+    }
+
+    /**
+     * Returns an unmodifiable snapshot of this bootcamp's contents
+     * in insertion order.
+     *
+     * @return the ordered list of contents
+     */
+    public List<Content> getContents() {
+        return List.copyOf(contents.values());
     }
 }
