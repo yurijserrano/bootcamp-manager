@@ -3,8 +3,10 @@ package br.com.yuriserrano.bootcampmanager.model;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.LocalDate;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
@@ -30,6 +32,18 @@ class EnrollmentTest {
         );
 
         return bootcamp;
+    }
+
+    private Enrollment createEnrollmentWithTwoContents() {
+        Bootcamp bootcamp = createBootcampWithContent();
+
+        bootcamp.addContent(
+            new Mentorship(
+                4L, "Java Mentorship", "Java Q&A", START_DATE
+            )
+        );
+
+        return new Enrollment(42L, createDeveloper(), bootcamp);
     }
 
     @Test
@@ -85,5 +99,90 @@ class EnrollmentTest {
 
         assertThrows(IllegalArgumentException.class,
             () -> new Enrollment(1L, developer, bootcamp));
+    }
+
+    @Test
+    void shouldStartWithAllPendingAndZeroXp() {
+        Enrollment enrollment = createEnrollmentWithTwoContents();
+
+        assertTrue(enrollment.getCompletedContents().isEmpty());
+        assertEquals(2, enrollment.getPendingContents().size());
+        assertEquals(0L, enrollment.getEarnedXp());
+    }
+
+    @Test
+    void shouldCompleteContentAndEarnXp() {
+        Enrollment enrollment = createEnrollmentWithTwoContents();
+
+        enrollment.completeContent(3L);
+
+        assertEquals(1, enrollment.getCompletedContents().size());
+        assertEquals(3L, enrollment.getCompletedContents().get(0).getId());
+        assertEquals(4L, enrollment.getPendingContents().get(0).getId());
+        assertEquals(80L, enrollment.getEarnedXp());
+    }
+
+    @Test
+    void shouldAccumulateXpAndPreserveContentOrder() {
+        Enrollment enrollment = createEnrollmentWithTwoContents();
+
+        enrollment.completeContent(4L);
+        enrollment.completeContent(3L);
+
+        List<Content> completed = enrollment.getCompletedContents();
+
+        assertEquals(2, completed.size());
+        assertEquals(3L, completed.get(0).getId());
+        assertEquals(4L, completed.get(1).getId());
+        assertTrue(enrollment.getPendingContents().isEmpty());
+        assertEquals(110L, enrollment.getEarnedXp());
+    }
+
+    @Test
+    void shouldRejectContentOutsideBootcamp() {
+        Enrollment enrollment = createEnrollmentWithTwoContents();
+
+        assertThrows(IllegalArgumentException.class,
+            () -> enrollment.completeContent(999L));
+
+        assertTrue(enrollment.getCompletedContents().isEmpty());
+        assertEquals(0L, enrollment.getEarnedXp());
+    }
+
+    @Test
+    void shouldRejectDuplicateCompletionWithoutAdditionalXp() {
+        Enrollment enrollment = createEnrollmentWithTwoContents();
+
+        enrollment.completeContent(3L);
+
+        assertThrows(IllegalStateException.class,
+            () -> enrollment.completeContent(3L));
+
+        assertEquals(1, enrollment.getCompletedContents().size());
+        assertEquals(80L, enrollment.getEarnedXp());
+    }
+
+    @Test
+    void shouldReturnUnmodifiableProgressSnapshots() {
+        Enrollment enrollment = createEnrollmentWithTwoContents();
+
+        List<Content> pendingSnapshot = enrollment.getPendingContents();
+
+        assertThrows(UnsupportedOperationException.class,
+            () -> pendingSnapshot.clear());
+
+        enrollment.completeContent(3L);
+
+        List<Content> completedSnapshot = enrollment.getCompletedContents();
+
+        assertThrows(UnsupportedOperationException.class,
+            () -> completedSnapshot.clear());
+
+        enrollment.completeContent(4L);
+
+        assertEquals(2, pendingSnapshot.size());
+        assertEquals(1, completedSnapshot.size());
+        assertTrue(enrollment.getPendingContents().isEmpty());
+        assertEquals(2, enrollment.getCompletedContents().size());
     }
 }
