@@ -23,9 +23,9 @@ public class EnrollmentService {
      * @param bootcamp  the target bootcamp
      * @return the registered enrollment
      * @throws IllegalArgumentException if the enrollment data is invalid,
-     *                                  the enrollment ID is already registered, or
-     *                                  the developer
-     *                                  is already enrolled in the bootcamp
+     *         its ID is already registered, the developer is already enrolled
+     *         in the bootcamp, or a different bootcamp instance with the same
+     *         ID is already registered
      */
     public Enrollment enroll(long id, Developer developer, Bootcamp bootcamp) {
         Enrollment enrollment = new Enrollment(id, developer, bootcamp);
@@ -36,14 +36,21 @@ public class EnrollmentService {
         }
 
         for (Enrollment existing : enrollments.values()) {
-            if (existing.getDeveloper().getId() == developer.getId()
-                    && existing.getBootcamp().getId() == bootcamp.getId()) {
-                throw new IllegalArgumentException(
-                        "Developer is already enrolled in this bootcamp");
+            if (existing.getBootcamp().getId() == bootcamp.getId()) {
+                if (existing.getDeveloper().getId() == developer.getId()) {
+                    throw new IllegalArgumentException(
+                            "Developer is already enrolled in this bootcamp");
+                }
+
+                if (existing.getBootcamp() != bootcamp) {
+                    throw new IllegalArgumentException(
+                            "A different bootcamp instance is already registered with this ID");
+                }
             }
         }
 
         enrollments.put(id, enrollment);
+        bootcamp.lockContents();
 
         return enrollment;
     }

@@ -6,7 +6,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-
 /**
  * Represents a learning program with a defined date range.
  */
@@ -18,6 +17,7 @@ public class Bootcamp {
     private final LocalDate startDate;
     private final LocalDate endDate;
     private final Map<Long, Content> contents = new LinkedHashMap<>();
+    private boolean contentsLocked;
 
     /**
      * Creates a bootcamp with the specified information and dates.
@@ -91,8 +91,14 @@ public class Bootcamp {
      * @param content the content to add
      * @throws IllegalArgumentException if content is null or its ID
      *                                  is already registered in this bootcamp
+     * @throws IllegalStateException if the content catalog is locked
      */
     public void addContent(Content content) {
+        if (contentsLocked) {
+            throw new IllegalStateException(
+                    "Cannot add content after enrollment has started");
+        }
+
         if (content == null) {
             throw new IllegalArgumentException("Content cannot be null");
         }
@@ -110,5 +116,13 @@ public class Bootcamp {
      */
     public List<Content> getContents() {
         return List.copyOf(contents.values());
+    }
+
+    /**
+     * Permanently locks the content catalog against further additions.
+     * Subsequent calls have no additional effect.
+     */
+    public void lockContents() {
+        contentsLocked = true;
     }
 }

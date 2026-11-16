@@ -15,7 +15,6 @@ import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.model.Enrollment;
 
-
 class EnrollmentServiceTest {
     private static final LocalDate START_DATE = LocalDate.of(2027, 1, 10);
     private static final LocalDate END_DATE = LocalDate.of(2027, 2, 10);
@@ -24,23 +23,20 @@ class EnrollmentServiceTest {
 
     private Developer createDeveloper(long id) {
         return new Developer(
-            id,
-            "Developer " + id,
-            "developer" + id + "@example.com"
-        );
+                id,
+                "Developer " + id,
+                "developer" + id + "@example.com");
     }
 
     private Bootcamp createBootcamp(long id) {
         Bootcamp bootcamp = new Bootcamp(
-            id, "Bootcamp " + id, "Java Training",
-            START_DATE, END_DATE
-        );
+                id, "Bootcamp " + id, "Java Training",
+                START_DATE, END_DATE);
 
         bootcamp.addContent(
-            new Course(
-                100L + id, "Java Fundamentals",
-                "Introduction to Java", 8
-            )
+                new Course(
+                        100L + id, "Java Fundamentals",
+                        "Introduction to Java", 8)
 
         );
 
@@ -53,8 +49,7 @@ class EnrollmentServiceTest {
         Bootcamp bootcamp = createBootcamp(1L);
 
         Enrollment enrollment = service.enroll(
-            10L, developer, bootcamp
-        );
+                10L, developer, bootcamp);
 
         assertEquals(10L, enrollment.getId());
         assertSame(developer, enrollment.getDeveloper());
@@ -65,13 +60,11 @@ class EnrollmentServiceTest {
     @Test
     void shouldRejectDuplicateEnrollmentId() {
         service.enroll(
-            10L, createDeveloper(1L), createBootcamp(1L)
-        );
+                10L, createDeveloper(1L), createBootcamp(1L));
 
         assertThrows(IllegalArgumentException.class,
-            () -> service.enroll(
-                10L, createDeveloper(2L), createBootcamp(2L)
-            ));
+                () -> service.enroll(
+                        10L, createDeveloper(2L), createBootcamp(2L)));
 
         assertEquals(1, service.getEnrollments().size());
     }
@@ -79,13 +72,11 @@ class EnrollmentServiceTest {
     @Test
     void shouldRejectDuplicateDeveloperInSameBootcamp() {
         service.enroll(
-            10L, createDeveloper(1L), createBootcamp(1L)
-        );
+                10L, createDeveloper(1L), createBootcamp(1L));
 
         assertThrows(IllegalArgumentException.class,
-            () -> service.enroll(
-                11L, createDeveloper(1L), createBootcamp(1L)
-            ));
+                () -> service.enroll(
+                        11L, createDeveloper(1L), createBootcamp(1L)));
 
         assertEquals(1, service.getEnrollments().size());
     }
@@ -95,12 +86,10 @@ class EnrollmentServiceTest {
         Developer developer = createDeveloper(1L);
 
         Enrollment first = service.enroll(
-            10L, developer, createBootcamp(1L)
-        );
+                10L, developer, createBootcamp(1L));
 
         Enrollment second = service.enroll(
-            11L, developer, createBootcamp(2L)
-        );
+                11L, developer, createBootcamp(2L));
 
         first.completeContent(101L);
 
@@ -114,12 +103,10 @@ class EnrollmentServiceTest {
         Bootcamp bootcamp = createBootcamp(1L);
 
         Enrollment first = service.enroll(
-            10L, createDeveloper(1L), bootcamp
-        );
+                10L, createDeveloper(1L), bootcamp);
 
         Enrollment second = service.enroll(
-            11L, createDeveloper(2L), bootcamp
-        );
+                11L, createDeveloper(2L), bootcamp);
 
         assertSame(bootcamp, first.getBootcamp());
         assertSame(bootcamp, second.getBootcamp());
@@ -129,14 +116,12 @@ class EnrollmentServiceTest {
     @Test
     void shouldNotRegisterInvalidEnrollment() {
         Bootcamp emptyBootcamp = new Bootcamp(
-            1L, "Java Developer", "Java Training",
-            START_DATE, END_DATE
-        );
+                1L, "Java Developer", "Java Training",
+                START_DATE, END_DATE);
 
         assertThrows(IllegalArgumentException.class,
-            () -> service.enroll(
-                10L, createDeveloper(1L), emptyBootcamp
-            ));
+                () -> service.enroll(
+                        10L, createDeveloper(1L), emptyBootcamp));
 
         assertTrue(service.getEnrollments().isEmpty());
     }
@@ -146,13 +131,65 @@ class EnrollmentServiceTest {
         List<Enrollment> snapshot = service.getEnrollments();
 
         Enrollment enrollment = service.enroll(
-            10L, createDeveloper(1L), createBootcamp(1L)
-        );
+                10L, createDeveloper(1L), createBootcamp(1L));
 
         assertThrows(UnsupportedOperationException.class,
-            () -> snapshot.add(enrollment));
+                () -> snapshot.add(enrollment));
 
         assertTrue(snapshot.isEmpty());
         assertEquals(List.of(enrollment), service.getEnrollments());
     }
+
+    @Test
+    void shouldLockBootcampAfterSuccessfulEnrollment() {
+        Bootcamp bootcamp = createBootcamp(1L);
+
+        Enrollment enrollment = service.enroll(
+                10L, createDeveloper(1L), bootcamp);
+
+        Course anotherCourse = new Course(
+                102L, "Advanced Java", "Advanced Topics", 10);
+
+        assertThrows(IllegalStateException.class,
+                () -> bootcamp.addContent(anotherCourse));
+
+        assertEquals(1, bootcamp.getContents().size());
+        assertEquals(1, enrollment.getPendingContents().size());
+    }
+
+    @Test
+    void shouldNotLockBootcampWhenRegistrationFails() {
+        service.enroll(
+                10L, createDeveloper(1L), createBootcamp(1L));
+
+        Bootcamp rejectedBootcamp = createBootcamp(2L);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.enroll(
+                        10L, createDeveloper(2L), rejectedBootcamp));
+
+        rejectedBootcamp.addContent(
+                new Course(
+                        999L, "Advanced Java", "Advanced Topics", 10));
+
+        assertEquals(2, rejectedBootcamp.getContents().size());
+        assertEquals(1, service.getEnrollments().size());
+    }
+
+    @Test
+    void shouldRejectDifferentBootcampInstanceWithSameId() {
+        Bootcamp registeredBootcamp = createBootcamp(1L);
+
+        service.enroll(
+                1L, createDeveloper(1L), registeredBootcamp);
+
+        Bootcamp conflictingBootcamp = createBootcamp(1L);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.enroll(
+                        11L, createDeveloper(2L), conflictingBootcamp));
+
+        assertEquals(1, service.getEnrollments().size());
+    }
+
 }
