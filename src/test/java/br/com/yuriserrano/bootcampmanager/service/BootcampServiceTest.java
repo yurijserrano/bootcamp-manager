@@ -1,12 +1,16 @@
 package br.com.yuriserrano.bootcampmanager.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
+
+import java.util.List;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 
@@ -15,9 +19,8 @@ import org.junit.jupiter.api.Test;
 class BootcampServiceTest {
 
     private static final Clock FIXED_CLOCK = Clock.fixed(
-        Instant.parse("2026-11-16T15:00:00Z"),
-        ZoneId.of("America/Sao_Paulo")
-    );
+            Instant.parse("2026-11-16T15:00:00Z"),
+            ZoneId.of("America/Sao_Paulo"));
 
     private final BootcampService service = new BootcampService(FIXED_CLOCK);
 
@@ -26,11 +29,11 @@ class BootcampServiceTest {
         LocalDate today = LocalDate.of(2026, 11, 16);
 
         Bootcamp bootcamp = service.scheduleBootcamp(
-            1L, "Java Developer", "Java Training",
-            today, today.plusDays(30)
-        );
+                1L, "Java Developer", "Java Training",
+                today, today.plusDays(30));
 
         assertEquals(today, bootcamp.getStartDate());
+        assertSame(bootcamp, service.findById(1L).orElseThrow());
     }
 
     @Test
@@ -38,9 +41,8 @@ class BootcampServiceTest {
         LocalDate startDate = LocalDate.of(2026, 12, 1);
 
         Bootcamp bootcamp = service.scheduleBootcamp(
-            1L, "Java Developer", "Java Training",
-            startDate, startDate.plusDays(30)
-        );
+                1L, "Java Developer", "Java Training",
+                startDate, startDate.plusDays(30));
 
         assertEquals(startDate, bootcamp.getStartDate());
     }
@@ -50,14 +52,65 @@ class BootcampServiceTest {
         LocalDate startDate = LocalDate.of(2026, 11, 14);
 
         assertThrows(IllegalArgumentException.class,
-            () -> service.scheduleBootcamp(
-                1L, "Java Developer", "Java Training",
-                startDate, startDate.plusDays(30)));
+                () -> service.scheduleBootcamp(
+                        1L, "Java Developer", "Java Training",
+                        startDate, startDate.plusDays(30)));
+
+        assertTrue(service.getBootcamps().isEmpty());
     }
 
     @Test
     void shouldRejectNullClock() {
         assertThrows(NullPointerException.class,
-            () -> new BootcampService(null));
+                () -> new BootcampService(null));
+    }
+
+    @Test
+    void shouldRejectDuplicateBootcampId() {
+        LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+        Bootcamp registered = service.scheduleBootcamp(
+                1L, "Java Developer", "Java Training",
+                startDate, startDate.plusDays(30));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.scheduleBootcamp(1L, "Advanced Java", "Advanced Training",
+                        startDate, startDate.plusDays(60)));
+
+        assertSame(registered, service.findById(1L).orElseThrow());
+        assertEquals(1, service.getBootcamps().size());
+    }
+
+    @Test
+    void shouldReturnEmptyWhenBootcampIdIsNotFound() {
+        assertTrue(service.findById(999L).isEmpty());
+    }
+
+    @Test
+    void shouldReturnUnmodifiableBootcampSnapshotInRegistrationOrder() {
+        LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+        Bootcamp first = service.scheduleBootcamp(
+                1L, "Java", "Java Training",
+                startDate, startDate.plusDays(30));
+
+        Bootcamp second = service.scheduleBootcamp(
+                2L, "Python", "Python Training",
+                startDate, startDate.plusDays(30));
+
+        List<Bootcamp> snapshot = service.getBootcamps();
+
+        Bootcamp third = service.scheduleBootcamp(
+                3L, "Kotlin", "Kotlin Training",
+                startDate, startDate.plusDays(30));
+
+        assertEquals(List.of(first, second), snapshot);
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> snapshot.add(third));
+
+        assertEquals(
+                List.of(first, second, third),
+                service.getBootcamps());
     }
 }
