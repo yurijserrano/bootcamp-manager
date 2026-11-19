@@ -1,0 +1,90 @@
+package br.com.yuriserrano.bootcampmanager.persistence.dao;
+
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.util.Objects;
+import java.util.Optional;
+
+import br.com.yuriserrano.bootcampmanager.model.Developer;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
+
+/**
+ * Provides SQLite persistence operations for developers.
+ */
+public final class SqliteDeveloperDao {
+
+    private final SqliteConnectionFactory connectionFactory;
+
+    /**
+     * Creates a developer DAO.
+     *
+     * @param connectionFactory the configured connection factory
+     * @throws NullPointerException if connectionFactory is null
+     */
+    public SqliteDeveloperDao(SqliteConnectionFactory connectionFactory) {
+
+        this.connectionFactory = Objects.requireNonNull(connectionFactory, "Connection factory cannot be null");
+    }
+
+    /**
+     * Inserts a developer into the database.
+     *
+     * @param developer the developer to persist
+     * @throws NullPointerException if developer is null
+     * @throws SQLException         if the insertion fails
+     */
+    public void insert(Developer developer) throws SQLException {
+        Objects.requireNonNull(developer, "Developer cannot be null");
+
+        String sql = """
+                INSERT INTO developers (id, name, email)
+                VALUES (?, ?, ?)
+                """;
+
+        try (Connection connection = connectionFactory.openConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, developer.getId());
+            statement.setString(2, developer.getName());
+            statement.setString(3, developer.getEmail());
+
+            statement.executeUpdate();
+        }
+    }
+
+    /**
+     * Finds a developer by its identifier.
+     *
+     * @param id the developer identifier
+     * @return the developer, or an empty Optional if not found
+     * @throws SQLException if the query fails
+     */
+    public Optional<Developer> findById(long id) throws SQLException {
+
+        String sql = """
+                SELECT id, name, email
+                FROM developers
+                WHERE id = ?
+                """;
+
+        try (Connection connection = connectionFactory.openConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+            statement.setLong(1, id);
+
+            try (ResultSet results = statement.executeQuery()) {
+                if (!results.next()) {
+                    return Optional.empty();
+                }
+
+                Developer developer = new Developer(
+                        results.getLong("id"),
+                        results.getString("name"),
+                        results.getString("email"));
+
+                return Optional.of(developer);
+            }
+
+        }
+    }
+}
