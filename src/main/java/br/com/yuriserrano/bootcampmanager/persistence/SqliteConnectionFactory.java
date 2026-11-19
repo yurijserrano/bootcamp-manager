@@ -2,18 +2,20 @@ package br.com.yuriserrano.bootcampmanager.persistence;
 
 import java.nio.file.Path;
 import java.sql.Connection;
-import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.util.Objects;
 
+import javax.sql.DataSource;
+
 import org.sqlite.SQLiteConfig;
+import org.sqlite.SQLiteDataSource;
 
 /**
  * Creates configured JDBC connections to a SQLite database file.
  */
 public final class SqliteConnectionFactory {
 
-    private final String jdbcUrl;
+    private final SQLiteDataSource dataSource;
 
     /**
      * Creates a connection factory for the specified database file.
@@ -24,23 +26,33 @@ public final class SqliteConnectionFactory {
     public SqliteConnectionFactory(Path databasePath) {
         Objects.requireNonNull(databasePath, "Database path cannot be null");
 
-        this.jdbcUrl = "jdbc:sqlite:"
+        String jdbcUrl = "jdbc:sqlite:"
                 + databasePath.toAbsolutePath().normalize();
+
+        SQLiteConfig config = new SQLiteConfig();
+        config.enforceForeignKeys(true);
+
+        this.dataSource = new SQLiteDataSource(config);
+        this.dataSource.setUrl(jdbcUrl);
+    }
+
+    /**
+     * Opens a configured database connection.
+     *
+     * @return a JDBC connection
+     * @throws SQLException if the connection cannot be opened
+     */
+    public Connection openConnection() throws SQLException {
+        return dataSource.getConnection();
 
     }
 
     /**
-     * Opens a database connection with foreign key enforcement enabled.
+     * Returns the configured data source.
      *
-     * @return a configured JDBC connection
-     * @throws SQLException if the connection cannot be opened
+     * @return the SQLite data source
      */
-    public Connection openConnection() throws SQLException {
-        SQLiteConfig config = new SQLiteConfig();
-        config.enforceForeignKeys(true);
-
-        return DriverManager.getConnection(
-                jdbcUrl, config.toProperties());
+    DataSource dataSource() {
+        return dataSource;
     }
-
 }
