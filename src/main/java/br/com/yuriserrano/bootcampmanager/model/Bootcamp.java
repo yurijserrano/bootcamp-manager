@@ -91,7 +91,7 @@ public class Bootcamp {
      * @param content the content to add
      * @throws IllegalArgumentException if content is null or its ID
      *                                  is already registered in this bootcamp
-     * @throws IllegalStateException if the content catalog is locked
+     * @throws IllegalStateException    if the content catalog is locked
      */
     public void addContent(Content content) {
         if (contentsLocked) {
@@ -124,5 +124,14 @@ public class Bootcamp {
      */
     public void lockContents() {
         contentsLocked = true;
+    }
+
+    /**
+     * Indicates whether the content catalog is locked.
+     *
+     * @return true if the catalog is locked, false otherwise
+     */
+    public boolean isContentsLocked() {
+        return contentsLocked;
     }
 }

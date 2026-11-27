@@ -1,0 +1,276 @@
+package br.com.yuriserrano.bootcampmanager.persistence.dao;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.LocalDate;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
+
+class SqliteBootcampDaoTest {
+
+        private static final LocalDate START_DATE = LocalDate.of(2027, 1, 10);
+
+        private static final LocalDate END_DATE = LocalDate.of(2027, 2, 10);
+
+        @TempDir
+        Path tempDir;
+
+        private SqliteConnectionFactory createFactory() {
+                return new SqliteConnectionFactory(
+                                tempDir.resolve("bootcamps-test.db"));
+        }
+
+        private Bootcamp createBootcamp() {
+                return new Bootcamp(
+                                1L,
+                                "Java Bootcamp",
+                                "Java Training",
+                                START_DATE,
+                                END_DATE);
+        }
+
+        @Test
+        void shouldInsertBootcampAndContentsInOrder() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Course(
+                                20L, "Java Basics", "Introduction", 8));
+
+                bootcamp.addContent(new Mentorship(
+                                10L, "Career Guidance", "Career Mentorship",
+                                LocalDate.of(2027, 1, 15)));
+
+                new SqliteBootcampDao(factory).insert(bootcamp);
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT id, position, kind,
+                                                       duration_hours, mentorship_date
+                                                FROM contents
+                                                WHERE bootcamp_id = 1
+                                                ORDER BY position
+                                                """)) {
+                        assertTrue(results.next());
+                        assertEquals(20L, results.getLong("id"));
+                        assertEquals(0, results.getInt("position"));
+                        assertEquals("COURSE", results.getString("kind"));
+                        assertEquals(8, results.getInt("duration_hours"));
+
+                        assertTrue(results.next());
+                        assertEquals(10L, results.getLong("id"));
+                        assertEquals(1, results.getInt("position"));
+                        assertEquals("MENTORSHIP", results.getString("kind"));
+                        assertEquals("2027-01-15", results.getString("mentorship_date"));
+
+                        assertFalse(results.next());
+                }
+        }
+
+        @Test
+        void shouldPersistLockedCatalog() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Course(
+                                10L, "Java Basics", "Introduction", 8));
+
+                bootcamp.lockContents();
+
+                new SqliteBootcampDao(factory).insert(bootcamp);
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT contents_locked
+                                                FROM bootcamps
+                                                WHERE id = 1
+                                                """)) {
+
+                        assertTrue(results.next());
+                        assertEquals(1, results.getInt("contents_locked"));
+                }
+        }
+
+        @Test
+        void shouldRollbackWhenContentInsertionFails() throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                // Simulate a database failure on the second content.
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+                        statement.executeUpdate("""
+                                        CREATE TRIGGER reject_second_content_for_test
+                                        BEFORE INSERT ON contents
+                                        FOR EACH ROW
+                                        WHEN NEW.id = 20
+                                        BEGIN
+                                            SELECT RAISE(
+                                                ABORT, 'Simulated content insertion failure'
+                                            );
+                                        END
+                                        """);
+                }
+
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Course(
+                                10L, "Java Basics", "Introduction", 8));
+
+                bootcamp.addContent(new Course(
+                                20L, "Advanced Java", "Advanced Topics", 10));
+
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+
+                SQLException exception = assertThrows(
+                                SQLException.class,
+                                () -> dao.insert(bootcamp));
+
+                assertTrue(exception.getMessage().contains("Simulated content insertion failure"));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+                        try (ResultSet results = statement.executeQuery("""
+                                        SELECT COUNT(*)
+                                        FROM bootcamps
+                                        WHERE id = 1
+                                        """)) {
+                                assertTrue(results.next());
+                                assertEquals(0, results.getInt(1));
+                        }
+
+                        try (ResultSet results = statement.executeQuery("""
+                                        SELECT COUNT(*)
+                                        FROM contents
+                                        WHERE bootcamp_id = 1
+                                        """)) {
+
+                                assertTrue(results.next());
+                                assertEquals(0, results.getInt(1));
+                        }
+                }
+        }
+
+        @Test
+        void shouldRestoreBootcampAndContentsInOrder() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Course(
+                                20L, "Java Basics", "Introduction", 8));
+
+                bootcamp.addContent(new Mentorship(
+                                10L, "Career Guidance", "Career Mentorship",
+                                LocalDate.of(2027, 1, 15)));
+
+                new SqliteBootcampDao(factory).insert(bootcamp);
+
+                SqliteBootcampDao reopenedDao = new SqliteBootcampDao(createFactory());
+
+                Bootcamp restored = reopenedDao.findById(1L).orElseThrow();
+
+                assertEquals(1L, restored.getId());
+                assertEquals("Java Bootcamp", restored.getName());
+                assertEquals("Java Training", restored.getDescription());
+                assertEquals(START_DATE, restored.getStartDate());
+                assertEquals(END_DATE, restored.getEndDate());
+                assertFalse(restored.isContentsLocked());
+
+                assertEquals(2, restored.getContents().size());
+
+                Course course = assertInstanceOf(
+                                Course.class, restored.getContents().get(0));
+
+                assertEquals(20L, course.getId());
+                assertEquals("Java Basics", course.getTitle());
+                assertEquals("Introduction", course.getDescription());
+                assertEquals(8, course.getDurationHours());
+
+                Mentorship mentorship = assertInstanceOf(
+                                Mentorship.class, restored.getContents().get(1));
+
+                assertEquals(10L, mentorship.getId());
+                assertEquals("Career Guidance", mentorship.getTitle());
+                assertEquals("Career Mentorship", mentorship.getDescription());
+                assertEquals(LocalDate.of(2027, 1, 15), mentorship.getDate());
+        }
+
+        @Test
+        void shouldRestoreLockedCatalog() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Course(
+                                10L, "Java Basics", "Introduction", 8));
+
+                bootcamp.lockContents();
+
+                new SqliteBootcampDao(factory).insert(bootcamp);
+
+                Bootcamp restored = new SqliteBootcampDao(createFactory())
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+
+                assertThrows(IllegalStateException.class,
+                                () -> restored.addContent(new Course(
+                                                20L, "Advanced Java", "Advanced Topics", 10)));
+        }
+
+        @Test
+        void shouldReturnEmptyWhenBootcampDoesNotExist() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+
+                assertTrue(dao.findById(999L).isEmpty());
+        }
+
+        @Test
+        void shouldRestoreBootcampWithoutContents() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Bootcamp bootcamp = createBootcamp();
+
+                new SqliteBootcampDao(factory).insert(bootcamp);
+
+                Bootcamp restored = new SqliteBootcampDao(createFactory())
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertEquals(1L, restored.getId());
+                assertTrue(restored.getContents().isEmpty());
+                assertFalse(restored.isContentsLocked());
+        }
+}
