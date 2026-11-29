@@ -1,5 +1,6 @@
 package br.com.yuriserrano.bootcampmanager.service;
 
+import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
@@ -17,6 +18,7 @@ import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteEnrollmentDao;
  */
 public final class SqliteEnrollmentService {
 
+    private final SqliteConnectionFactory connectionFactory;
     private final SqliteDeveloperDao developerDao;
     private final SqliteBootcampDao bootcampDao;
     private final SqliteEnrollmentDao enrollmentDao;
@@ -31,13 +33,15 @@ public final class SqliteEnrollmentService {
 
         Objects.requireNonNull(connectionFactory, "Connection factory cannot be null");
 
+        this.connectionFactory = connectionFactory;
         this.developerDao = new SqliteDeveloperDao(connectionFactory);
         this.bootcampDao = new SqliteBootcampDao(connectionFactory);
         this.enrollmentDao = new SqliteEnrollmentDao(connectionFactory);
     }
 
     /**
-     * Enrolls an existing developer in an existing bootcamp.
+     * Enrolls an existing developer in an existing bootcamp
+     * within a single write transaction.
      *
      * @param id          the enrollment identifier
      * @param developerId the persisted developer identifier
@@ -48,18 +52,41 @@ public final class SqliteEnrollmentService {
      */
     public Enrollment enroll(long id, long developerId,
             long bootcampId) throws SQLException {
-        Developer developer = developerDao.findById(developerId)
-                .orElseThrow(() -> new SQLException(
-                        "Developer not found: " + developerId));
 
-        Bootcamp bootcamp = bootcampDao.findById(bootcampId)
-                .orElseThrow(() -> new SQLException(
-                        "Bootcamp not found: " + bootcampId));
+        Enrollment enrollment;
 
-        Enrollment enrollment = new Enrollment(
-                id, developer, bootcamp);
+        try (Connection connection = connectionFactory.openImmediateTransaction()) {
 
-        enrollmentDao.insert(enrollment);
+            try {
+                Developer developer = developerDao
+                        .findById(connection, developerId)
+                        .orElseThrow(() -> new SQLException(
+                                "Developer not found: " + developerId));
+
+                Bootcamp bootcamp = bootcampDao
+                        .findById(connection, bootcampId)
+                        .orElseThrow(() -> new SQLException(
+                                "Bootcamp not found: " + bootcampId));
+
+                enrollment = new Enrollment(
+                        id, developer, bootcamp);
+
+                enrollmentDao.insert(connection, enrollment);
+
+                connection.commit();
+
+            } catch (SQLException | RuntimeException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+
+                throw exception;
+            }
+        }
+
+        enrollment.getBootcamp().lockContents();
 
         return enrollment;
     }
@@ -76,22 +103,42 @@ public final class SqliteEnrollmentService {
     }
 
     /**
-     * Completes a content item for a persisted enrollment.
+     * Completes a content item for a persisted enrollment
+     * within a single write transaction.
      *
      * @param enrollmentId the enrollment identifier
      * @param contentId    the content identifier
      * @throws IllegalArgumentException if the enrollment or
      *                                  content is invalid
+     * @throws IllegalStateException    if the content is already completed
      * @throws SQLException             if persistence fails
      */
     public void completeContent(long enrollmentId, long contentId) throws SQLException {
-        Enrollment enrollment = enrollmentDao.findById(enrollmentId)
-                .orElseThrow(() -> new IllegalArgumentException(
-                        "Enrollment not found: " + enrollmentId));
+        try (Connection connection = connectionFactory.openImmediateTransaction()) {
 
-        enrollment.completeContent(contentId);
+            try {
+                Enrollment enrollment = enrollmentDao
+                        .findById(connection, enrollmentId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Enrollment not found: " + enrollmentId));
 
-        enrollmentDao.completeContent(enrollmentId, contentId);
+                enrollment.completeContent(contentId);
+
+                enrollmentDao.completeContent(
+                        connection, enrollmentId, contentId);
+
+                connection.commit();
+
+            } catch (SQLException | RuntimeException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+
+                throw exception;
+            }
+        }
     }
 
 }

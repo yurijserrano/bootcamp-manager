@@ -54,13 +54,35 @@ public final class SqliteDeveloperDao {
     }
 
     /**
-     * Finds a developer by its identifier.
+     * Finds a developer using a new connection.
      *
      * @param id the developer identifier
      * @return the developer, or an empty Optional if not found
      * @throws SQLException if the query fails
      */
-    public Optional<Developer> findById(long id) throws SQLException {
+    public Optional<Developer> findById(long id)
+            throws SQLException {
+
+        try (Connection connection = connectionFactory.openConnection()) {
+            return findById(connection, id);
+        }
+    }
+
+    /**
+     * Finds a developer using the caller's connection.
+     * Does not commit, roll back, or close the connection.
+     *
+     * @param connection the caller-managed JDBC connection
+     * @param id         the developer identifier
+     * @return the developer, or an empty Optional if not found
+     * @throws NullPointerException if connection is null
+     * @throws SQLException         if the query fails
+     */
+    public Optional<Developer> findById(
+            Connection connection, long id) throws SQLException {
+
+        Objects.requireNonNull(
+                connection, "Connection cannot be null");
 
         String sql = """
                 SELECT id, name, email
@@ -68,8 +90,8 @@ public final class SqliteDeveloperDao {
                 WHERE id = ?
                 """;
 
-        try (Connection connection = connectionFactory.openConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
             statement.setLong(1, id);
 
             try (ResultSet results = statement.executeQuery()) {
@@ -84,7 +106,6 @@ public final class SqliteDeveloperDao {
 
                 return Optional.of(developer);
             }
-
         }
     }
 }

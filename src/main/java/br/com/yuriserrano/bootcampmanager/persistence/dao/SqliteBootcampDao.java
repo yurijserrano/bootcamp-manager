@@ -148,14 +148,37 @@ public final class SqliteBootcampDao {
     }
 
     /**
-     * Finds a bootcamp and reconstructs its ordered contents.
+     * Finds a bootcamp using a new connection.
      *
      * @param id the bootcamp identifier
      * @return the bootcamp, or an empty Optional if not found
-     * @throws SQLException if the query fails or contains
-     *                      an unsupported content type
+     * @throws SQLException if the query fails
      */
-    public Optional<Bootcamp> findById(long id) throws SQLException {
+    public Optional<Bootcamp> findById(long id)
+            throws SQLException {
+
+        try (Connection connection = connectionFactory.openConnection()) {
+            return findById(connection, id);
+        }
+    }
+
+    /**
+     * Finds a bootcamp using the caller's connection.
+     * Does not commit, roll back, or close the connection.
+     *
+     * @param connection the caller-managed JDBC connection
+     * @param id         the bootcamp identifier
+     * @return the bootcamp, or an empty Optional if not found
+     * @throws NullPointerException if connection is null
+     * @throws SQLException         if the query fails or contains
+     *                              an unsupported content type
+     */
+    public Optional<Bootcamp> findById(
+            Connection connection, long id) throws SQLException {
+
+        Objects.requireNonNull(
+                connection, "Connection cannot be null");
+
         String sql = """
                 SELECT
                     b.id AS bootcamp_id,
@@ -176,8 +199,8 @@ public final class SqliteBootcampDao {
                 ORDER BY c.position
                 """;
 
-        try (Connection connection = connectionFactory.openConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
             statement.setLong(1, id);
 
             try (ResultSet results = statement.executeQuery()) {
@@ -203,8 +226,6 @@ public final class SqliteBootcampDao {
 
                     String title = results.getString("content_title");
                     String description = results.getString("content_description");
-
-
                     String kind = results.getString("content_kind");
 
                     Content content = switch (kind) {
@@ -222,7 +243,8 @@ public final class SqliteBootcampDao {
                                         results.getString("mentorship_date")));
 
                         default -> throw new SQLException(
-                                "Unsupported content type in database: " + kind);
+                                "Unsupported content type in database: "
+                                        + kind);
                     };
 
                     bootcamp.addContent(content);

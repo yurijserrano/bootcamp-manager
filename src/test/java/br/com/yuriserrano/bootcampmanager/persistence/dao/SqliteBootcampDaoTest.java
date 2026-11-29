@@ -273,4 +273,62 @@ class SqliteBootcampDaoTest {
                 assertTrue(restored.getContents().isEmpty());
                 assertFalse(restored.isContentsLocked());
         }
+
+        @Test
+        void shouldReadUncommittedBootcampUsingCallerConnection()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Bootcamp bootcamp = createBootcamp();
+                bootcamp.addContent(new Course(
+                                10L, "Java Basics", "Introduction", 8));
+
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+                dao.insert(bootcamp);
+
+                try (Connection connection = factory.openConnection()) {
+                        connection.setAutoCommit(false);
+
+                        try {
+                                try (Statement statement = connection.createStatement()) {
+                                        assertEquals(1, statement.executeUpdate("""
+                                                        UPDATE bootcamps
+                                                        SET description = 'Uncommitted description'
+                                                        WHERE id = 1
+                                                        """));
+                                }
+
+                                Bootcamp transactionView = dao.findById(connection, 1L).orElseThrow();
+
+                                assertEquals(
+                                                "Uncommitted description",
+                                                transactionView.getDescription());
+
+                                assertEquals(1, transactionView.getContents().size());
+                                assertEquals(
+                                                10L,
+                                                transactionView.getContents().get(0).getId());
+
+                                assertFalse(connection.isClosed());
+                                assertFalse(connection.getAutoCommit());
+
+                                Bootcamp otherConnectionView = dao.findById(1L).orElseThrow();
+
+                                assertEquals(
+                                                "Java Training",
+                                                otherConnectionView.getDescription());
+
+                        } finally {
+                                connection.rollback();
+                        }
+                }
+
+                Bootcamp afterRollback = dao.findById(1L).orElseThrow();
+
+                assertEquals("Java Training", afterRollback.getDescription());
+                assertEquals(1, afterRollback.getContents().size());
+                assertEquals(10L, afterRollback.getContents().get(0).getId());
+        }
 }

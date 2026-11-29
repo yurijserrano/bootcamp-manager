@@ -1,10 +1,13 @@
 package br.com.yuriserrano.bootcampmanager.persistence.dao;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
 import java.sql.SQLException;
 
 import org.junit.jupiter.api.Test;
@@ -70,4 +73,48 @@ class SqliteDeveloperDaoTest {
                 () -> dao.insert(new Developer(
                         1, "Beatriz", "beatriz@example.com")));
     }
+
+    @Test
+    void shouldReadUncommittedDeveloperUsingCallerConnection(
+            @TempDir Path tempDir) throws Exception {
+
+        SqliteConnectionFactory factory = new SqliteConnectionFactory(
+                tempDir.resolve("shared-connection-test.db"));
+
+        new SqliteSchemaMigrator(factory).migrate();
+
+        SqliteDeveloperDao dao = new SqliteDeveloperDao(factory);
+
+        try (Connection connection = factory.openConnection()) {
+            connection.setAutoCommit(false);
+
+            try {
+                String sql = """
+                        INSERT INTO developers (id, name, email)
+                        VALUES (101, 'Ruth', 'ruth@example.com')
+                        """;
+
+                try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+                    assertEquals(1, statement.executeUpdate());
+                }
+
+                Developer developer = dao.findById(connection, 101L)
+                        .orElseThrow();
+
+                assertEquals(101L, developer.getId());
+                assertEquals("Ruth", developer.getName());
+
+                assertFalse(connection.isClosed());
+
+                assertTrue(dao.findById(101L).isEmpty());
+
+            } finally {
+                connection.rollback();
+            }
+        }
+
+        assertTrue(dao.findById(101L).isEmpty());
+    }
+
 }

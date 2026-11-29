@@ -16,6 +16,7 @@ import org.sqlite.SQLiteDataSource;
 public final class SqliteConnectionFactory {
 
     private final SQLiteDataSource dataSource;
+    private final SQLiteDataSource immediateDataSource;
 
     /**
      * Creates a connection factory for the specified database file.
@@ -34,6 +35,13 @@ public final class SqliteConnectionFactory {
 
         this.dataSource = new SQLiteDataSource(config);
         this.dataSource.setUrl(jdbcUrl);
+
+        SQLiteConfig immediateConfig = new SQLiteConfig();
+        immediateConfig.enforceForeignKeys(true);
+
+        this.immediateDataSource = new SQLiteDataSource(immediateConfig);
+        this.immediateDataSource.setUrl(jdbcUrl);
+        this.immediateDataSource.setTransactionMode("IMMEDIATE");
     }
 
     /**
@@ -45,6 +53,31 @@ public final class SqliteConnectionFactory {
     public Connection openConnection() throws SQLException {
         return dataSource.getConnection();
 
+    }
+
+    /**
+     * Opens a connection with an active IMMEDIATE transaction.
+     * The caller must commit or roll back and close the connection.
+     *
+     * @return a connection with an active write transaction
+     * @throws SQLException if the transaction cannot be started
+     */
+    public Connection openImmediateTransaction() throws SQLException {
+        Connection connection = immediateDataSource.getConnection();
+
+        try {
+            connection.setAutoCommit(false);
+            return connection;
+
+        } catch (SQLException | RuntimeException exception) {
+            try {
+                connection.close();
+            } catch (SQLException closeException) {
+                exception.addSuppressed(closeException);
+            }
+
+            throw exception;
+        }
     }
 
     /**

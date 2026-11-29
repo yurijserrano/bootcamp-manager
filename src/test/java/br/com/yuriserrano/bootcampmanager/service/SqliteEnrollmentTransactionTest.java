@@ -1,0 +1,268 @@
+package br.com.yuriserrano.bootcampmanager.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Developer;
+import br.com.yuriserrano.bootcampmanager.model.Enrollment;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
+import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
+import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
+import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteEnrollmentDao;
+
+class SqliteEnrollmentTransactionTest {
+
+        @TempDir
+        Path tempDir;
+
+        private SqliteConnectionFactory createFactory() {
+                return new SqliteConnectionFactory(
+                                tempDir.resolve("service-transaction-test.db"));
+        }
+
+        private SqliteEnrollmentService createServiceWithDependencies()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Developer developer = new Developer(
+                                1L, "Ruth", "ruth@example.com");
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Bootcamp",
+                                "Java Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 2, 10));
+
+                bootcamp.addContent(new Course(
+                                10L, "Java Basics", "Introduction", 8));
+
+                new SqliteDeveloperDao(factory).insert(developer);
+                new SqliteBootcampDao(factory).insert(bootcamp);
+
+                return new SqliteEnrollmentService(factory);
+        }
+
+        private SqliteEnrollmentService createEnrolledService()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createServiceWithDependencies();
+
+                service.enroll(100L, 1L, 1L);
+
+                return service;
+        }
+
+        @Test
+        void shouldCommitCompletionAndPreserveDomainValidation()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createEnrolledService();
+
+                service.completeContent(100L, 10L);
+
+                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory());
+
+                Enrollment restored = reopenedService
+                                .findById(100L)
+                                .orElseThrow();
+
+                assertEquals(1, restored.getCompletedContents().size());
+                assertTrue(restored.getPendingContents().isEmpty());
+                assertEquals(80L, restored.getEarnedXp());
+
+                assertThrows(IllegalStateException.class,
+                                () -> reopenedService.completeContent(100L, 10L));
+
+                Enrollment afterRejection = reopenedService
+                                .findById(100L)
+                                .orElseThrow();
+
+                assertEquals(1, afterRejection.getCompletedContents().size());
+                assertEquals(80L, afterRejection.getEarnedXp());
+        }
+
+        @Test
+        void shouldRollbackCompletionWhenPersistenceFails()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createEnrolledService();
+
+                try (Connection connection = createFactory().openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        statement.executeUpdate("""
+                                        CREATE TRIGGER reject_completion_for_test
+                                        AFTER INSERT ON completed_contents
+                                        BEGIN
+                                            SELECT RAISE(
+                                                FAIL, 'Simulated completion failure'
+                                            );
+                                        END
+                                        """);
+                }
+
+                assertThrows(SQLException.class,
+                                () -> service.completeContent(100L, 10L));
+
+                Enrollment restored = new SqliteEnrollmentService(
+                                createFactory())
+                                .findById(100L)
+                                .orElseThrow();
+
+                assertTrue(restored.getCompletedContents().isEmpty());
+                assertEquals(1, restored.getPendingContents().size());
+                assertEquals(0L, restored.getEarnedXp());
+        }
+
+        @Test
+        void shouldValidateCommittedProgressAfterWaitingForWriteLock()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createEnrolledService();
+                SqliteEnrollmentDao dao = new SqliteEnrollmentDao(createFactory());
+
+                ExecutorService executor = Executors.newSingleThreadExecutor();
+
+                try {
+                        CountDownLatch started = new CountDownLatch(1);
+                        Future<Void> competingCompletion;
+
+                        try (Connection writer = createFactory().openImmediateTransaction()) {
+
+                                boolean committed = false;
+
+                                try {
+                                        // Persist completion without committing it yet.
+                                        dao.completeContent(writer, 100L, 10L);
+
+                                        competingCompletion = executor.submit(() -> {
+                                                started.countDown();
+                                                service.completeContent(100L, 10L);
+                                                return null;
+                                        });
+
+                                        assertTrue(started.await(5, TimeUnit.SECONDS));
+
+                                        // The competing operation cannot finish
+                                        // while the first writer holds the transaction.
+                                        assertThrows(TimeoutException.class,
+                                                        () -> competingCompletion.get(
+                                                                        150, TimeUnit.MILLISECONDS));
+
+                                        writer.commit();
+                                        committed = true;
+
+                                } finally {
+                                        if (!committed) {
+                                                writer.rollback();
+                                        }
+                                }
+                        }
+
+                        // The first connection is now closed and its lock released.
+                        ExecutionException failure = assertThrows(
+                                        ExecutionException.class,
+                                        () -> competingCompletion.get(
+                                                        5, TimeUnit.SECONDS));
+
+                        assertInstanceOf(
+                                        IllegalStateException.class,
+                                        failure.getCause());
+
+                        Enrollment restored = service.findById(100L)
+                                        .orElseThrow();
+
+                        assertEquals(1, restored.getCompletedContents().size());
+                        assertTrue(restored.getPendingContents().isEmpty());
+                        assertEquals(80L, restored.getEarnedXp());
+
+                } finally {
+                        executor.shutdownNow();
+                        assertTrue(executor.awaitTermination(
+                                        5, TimeUnit.SECONDS));
+                }
+        }
+
+        @Test
+        void shouldCommitEnrollmentAndLockCatalog()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createServiceWithDependencies();
+
+                Enrollment enrollment = service.enroll(
+                                100L, 1L, 1L);
+
+                assertEquals(100L, enrollment.getId());
+                assertTrue(enrollment.getBootcamp().isContentsLocked());
+
+                Enrollment restored = new SqliteEnrollmentService(
+                                createFactory())
+                                .findById(100L)
+                                .orElseThrow();
+
+                assertEquals(1L, restored.getDeveloper().getId());
+                assertEquals(1L, restored.getBootcamp().getId());
+                assertTrue(restored.getBootcamp().isContentsLocked());
+                assertTrue(restored.getCompletedContents().isEmpty());
+        }
+
+        @Test
+        void shouldRollbackEnrollmentWhenPersistenceFails()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createServiceWithDependencies();
+
+                SqliteConnectionFactory factory = createFactory();
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        statement.executeUpdate("""
+                                        CREATE TRIGGER reject_enrollment_for_test
+                                        AFTER INSERT ON enrollments
+                                        BEGIN
+                                            SELECT RAISE(
+                                                FAIL, 'Simulated enrollment failure'
+                                            );
+                                        END
+                                        """);
+                }
+
+                assertThrows(SQLException.class,
+                                () -> service.enroll(100L, 1L, 1L));
+
+                assertTrue(service.findById(100L).isEmpty());
+
+                Bootcamp restored = new SqliteBootcampDao(factory)
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertFalse(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+        }
+}

@@ -32,19 +32,50 @@ public final class SqliteEnrollmentDao {
     }
 
     /**
-     * Inserts a new enrollment without completed contents.
+     * Inserts an enrollment using a new connection.
+     * Locks the in-memory catalog after successful persistence.
      *
      * @param enrollment the enrollment to persist
      * @throws NullPointerException     if enrollment is null
      * @throws IllegalArgumentException if the enrollment
-     *                                  already has completed contents
+     *                                  has completed contents
      * @throws SQLException             if persistence fails
      */
     public void insert(Enrollment enrollment) throws SQLException {
-        Objects.requireNonNull(enrollment, "Enrollment cannot be null");
+        Objects.requireNonNull(
+                enrollment, "Enrollment cannot be null");
+
+        try (Connection connection = connectionFactory.openConnection()) {
+            insert(connection, enrollment);
+        }
+
+        enrollment.getBootcamp().lockContents();
+    }
+
+    /**
+     * Inserts an enrollment using the caller's connection.
+     * Does not commit, roll back, close the connection,
+     * or lock the in-memory catalog.
+     *
+     * @param connection the caller-managed JDBC connection
+     * @param enrollment the enrollment to persist
+     * @throws NullPointerException     if an argument is null
+     * @throws IllegalArgumentException if the enrollment
+     *                                  has completed contents
+     * @throws SQLException             if persistence fails
+     */
+    public void insert(
+            Connection connection, Enrollment enrollment)
+            throws SQLException {
+
+        Objects.requireNonNull(
+                connection, "Connection cannot be null");
+        Objects.requireNonNull(
+                enrollment, "Enrollment cannot be null");
 
         if (!enrollment.getCompletedContents().isEmpty()) {
-            throw new IllegalArgumentException("Cannot insert an enrollment with completed contents");
+            throw new IllegalArgumentException(
+                    "Cannot insert an enrollment with completed contents");
         }
 
         String sql = """
@@ -53,27 +84,50 @@ public final class SqliteEnrollmentDao {
                 VALUES (?, ?, ?)
                 """;
 
-        try (Connection connection = connectionFactory.openConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
             statement.setLong(1, enrollment.getId());
             statement.setLong(2, enrollment.getDeveloper().getId());
             statement.setLong(3, enrollment.getBootcamp().getId());
 
             statement.executeUpdate();
         }
-
-        enrollment.getBootcamp().lockContents();
     }
 
     /**
-     * Finds an enrollment and restores its completed contents.
+     * Finds an enrollment using a new connection.
      *
      * @param id the enrollment identifier
      * @return the enrollment, or an empty Optional if not found
      * @throws SQLException if the query fails or persisted data
      *                      cannot be reconstructed
      */
-    public Optional<Enrollment> findById(long id) throws SQLException {
+    public Optional<Enrollment> findById(long id)
+            throws SQLException {
+
+        try (Connection connection = connectionFactory.openConnection()) {
+            return findById(connection, id);
+        }
+    }
+
+    /**
+     * Finds an enrollment using the caller's connection.
+     * Restores its related entities and completed contents.
+     * Does not commit, roll back, or close the connection.
+     *
+     * @param connection the caller-managed JDBC connection
+     * @param id         the enrollment identifier
+     * @return the enrollment, or an empty Optional if not found
+     * @throws NullPointerException if connection is null
+     * @throws SQLException         if the query fails or persisted data
+     *                              cannot be reconstructed
+     */
+    public Optional<Enrollment> findById(
+            Connection connection, long id) throws SQLException {
+
+        Objects.requireNonNull(
+                connection, "Connection cannot be null");
+
         String sql = """
                 SELECT
                     e.developer_id,
@@ -93,8 +147,7 @@ public final class SqliteEnrollmentDao {
         long bootcampId;
         List<Long> completedContentIds = new ArrayList<>();
 
-        try (Connection connection = connectionFactory.openConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setLong(1, id);
 
@@ -117,12 +170,12 @@ public final class SqliteEnrollmentDao {
         }
 
         Developer developer = new SqliteDeveloperDao(connectionFactory)
-                .findById(developerId)
+                .findById(connection, developerId)
                 .orElseThrow(() -> new SQLException(
                         "Developer not found: " + developerId));
 
         Bootcamp bootcamp = new SqliteBootcampDao(connectionFactory)
-                .findById(bootcampId)
+                .findById(connection, bootcampId)
                 .orElseThrow(() -> new SQLException(
                         "Bootcamp not found: " + bootcampId));
 
@@ -143,15 +196,40 @@ public final class SqliteEnrollmentDao {
     }
 
     /**
-     * Persists the completion of a content item for an enrollment.
+     * Persists a content completion using a new connection.
      *
      * @param enrollmentId the enrollment identifier
      * @param contentId    the content identifier
-     * @throws IllegalArgumentException if the enrollment or content
-     *                                  is not found in the same bootcamp
+     * @throws IllegalArgumentException if the enrollment or
+     *                                  content is invalid
      * @throws SQLException             if persistence fails
      */
     public void completeContent(long enrollmentId, long contentId) throws SQLException {
+
+        try (Connection connection = connectionFactory.openConnection()) {
+            completeContent(connection, enrollmentId, contentId);
+        }
+    }
+
+    /**
+     * Persists a content completion using the caller's connection.
+     * Does not commit, roll back, or close the connection.
+     *
+     * @param connection   the caller-managed JDBC connection
+     * @param enrollmentId the enrollment identifier
+     * @param contentId    the content identifier
+     * @throws NullPointerException     if connection is null
+     * @throws IllegalArgumentException if the enrollment or
+     *                                  content is invalid
+     * @throws SQLException             if persistence fails
+     */
+    public void completeContent(
+            Connection connection,
+            long enrollmentId,
+            long contentId) throws SQLException {
+
+        Objects.requireNonNull(connection, "Connection cannot be null");
+
         String sql = """
                 INSERT INTO completed_contents
                     (enrollment_id, bootcamp_id, content_id)
@@ -164,8 +242,7 @@ public final class SqliteEnrollmentDao {
                   AND c.id = ?
                 """;
 
-        try (Connection connection = connectionFactory.openConnection();
-                PreparedStatement statement = connection.prepareStatement(sql)) {
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
             statement.setLong(1, enrollmentId);
             statement.setLong(2, contentId);
 
