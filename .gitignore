@@ -24,3 +24,6 @@
 # Operating system
 .DS_Store
 Thumbs.db
+
+# Local application database and SQLite sidecar files
+/bootcamp-manager.db*

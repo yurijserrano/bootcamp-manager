@@ -1,6 +1,7 @@
 package br.com.yuriserrano.bootcampmanager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringReader;
@@ -74,4 +75,84 @@ class BootcampManagerApplicationTest {
             assertEquals(1, results.getInt(1));
         }
     }
+
+    @Test
+    void shouldStartWithConfiguredDatabasePath() {
+        Path databasePath = tempDir.resolve("custom.db");
+        StringWriter output = new StringWriter();
+        StringWriter errors = new StringWriter();
+
+        int exitCode = BootcampManagerApplication.start(
+                new String[] { databasePath.toString() },
+                new StringReader("0\n"),
+                output,
+                errors);
+
+        assertEquals(0, exitCode);
+        assertTrue(Files.isRegularFile(databasePath));
+        assertTrue(output.toString().contains("Goodbye!"));
+        assertTrue(errors.toString().isEmpty());
+    }
+
+    @Test
+    void shouldNotStartCliWhenDatabaseInitializationFails()
+            throws Exception {
+
+        Path regularFile = tempDir.resolve("not-a-directory");
+        Files.writeString(regularFile, "test");
+
+        Path databasePath = regularFile.resolve("database.db");
+
+        StringWriter output = new StringWriter();
+        StringWriter errors = new StringWriter();
+
+        int exitCode = BootcampManagerApplication.start(
+                new String[] { databasePath.toString() },
+                new StringReader("0\n"),
+                output,
+                errors);
+
+        assertEquals(1, exitCode);
+        assertTrue(errors.toString()
+                .contains("Failed to initialize database:"));
+        assertFalse(output.toString()
+                .contains("=== Bootcamp Manager ==="));
+    }
+
+    @Test
+    void shouldRejectUnexpectedArguments() {
+        Path databasePath = tempDir.resolve("unused.db");
+        StringWriter output = new StringWriter();
+        StringWriter errors = new StringWriter();
+
+        int exitCode = BootcampManagerApplication.start(
+                new String[] { databasePath.toString(), "extra" },
+                new StringReader("0\n"),
+                output,
+                errors);
+
+        assertEquals(2, exitCode);
+        assertFalse(Files.exists(databasePath));
+        assertTrue(errors.toString().contains("Usage:"));
+        assertFalse(output.toString()
+                .contains("=== Bootcamp Manager ==="));
+    }
+
+    @Test
+    void shouldRejectBlankDatabasePath() {
+        StringWriter output = new StringWriter();
+        StringWriter errors = new StringWriter();
+
+        int exitCode = BootcampManagerApplication.start(
+                new String[] { "" },
+                new StringReader("0\n"),
+                output,
+                errors);
+
+        assertEquals(2, exitCode);
+        assertTrue(errors.toString().contains("Usage:"));
+        assertFalse(output.toString()
+                .contains("=== Bootcamp Manager ==="));
+    }
+
 }

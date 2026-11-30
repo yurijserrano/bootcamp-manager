@@ -2,6 +2,7 @@ package br.com.yuriserrano.bootcampmanager;
 
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
+import java.io.PrintWriter;
 import java.io.Reader;
 import java.io.Writer;
 import java.nio.charset.StandardCharsets;
@@ -17,20 +18,71 @@ import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
  */
 public final class BootcampManagerApplication {
 
+    private static final Path DEFAULT_DATABASE_PATH = Path.of("bootcamp-manager.db");
+
     private BootcampManagerApplication() {
     }
 
     /**
-     * Starts the interactive command-line interface.
+     * Starts the application using standard input and output.
      *
-     * @param args command-line arguments (currently unused)
+     * @param args optional SQLite database file path
      */
     public static void main(String[] args) {
-        run(
-                new InputStreamReader(
-                        System.in, StandardCharsets.UTF_8),
-                new OutputStreamWriter(
-                        System.out, StandardCharsets.UTF_8));
+        int exitCode = start(
+                args,
+                new InputStreamReader(System.in, StandardCharsets.UTF_8),
+                new OutputStreamWriter(System.out, StandardCharsets.UTF_8),
+                new OutputStreamWriter(System.err, StandardCharsets.UTF_8));
+
+        if (exitCode != 0) {
+            System.exit(exitCode);
+        }
+    }
+
+    /**
+     * Initializes the database and starts the CLI.
+     *
+     * @param args   optional database path
+     * @param input  the input source
+     * @param output the output destination
+     * @param errors the error destination
+     * @return zero on success, nonzero on failure
+     */
+    static int start(
+            String[] args,
+            Reader input,
+            Writer output,
+            Writer errors) {
+
+        Objects.requireNonNull(args, "Arguments cannot be null");
+
+        PrintWriter errorOutput = new PrintWriter(
+                Objects.requireNonNull(errors, "Errors cannot be null"),
+                true);
+
+        if (args.length > 1
+                || (args.length == 1 && args[0].isBlank())) {
+            errorOutput.println(
+                    "Usage: BootcampManagerApplication [database-path]");
+            return 2;
+        }
+
+        try {
+            Path databasePath = args.length == 0
+                    ? DEFAULT_DATABASE_PATH
+                    : Path.of(args[0]);
+
+            initializeDatabase(databasePath);
+        } catch (RuntimeException exception) {
+            errorOutput.println(
+                    "Failed to initialize database: "
+                            + exception.getMessage());
+            return 1;
+        }
+
+        run(input, output);
+        return 0;
     }
 
     /**
