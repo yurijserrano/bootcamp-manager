@@ -13,104 +13,136 @@ import java.time.ZoneId;
 import java.util.List;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.repository.BootcampRepository;
+import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
 
 import org.junit.jupiter.api.Test;
 
 class BootcampServiceTest {
 
-    private static final Clock FIXED_CLOCK = Clock.fixed(
-            Instant.parse("2026-11-16T15:00:00Z"),
-            ZoneId.of("America/Sao_Paulo"));
+        private static final Clock FIXED_CLOCK = Clock.fixed(
+                        Instant.parse("2026-11-16T15:00:00Z"),
+                        ZoneId.of("America/Sao_Paulo"));
 
-    private final BootcampService service = new BootcampService(FIXED_CLOCK);
+        private final BootcampService service = new BootcampService(FIXED_CLOCK);
 
-    @Test
-    void shouldAllowBootcampStartingToday() {
-        LocalDate today = LocalDate.of(2026, 11, 16);
+        @Test
+        void shouldAllowBootcampStartingToday() {
+                LocalDate today = LocalDate.of(2026, 11, 16);
 
-        Bootcamp bootcamp = service.scheduleBootcamp(
-                1L, "Java Developer", "Java Training",
-                today, today.plusDays(30));
+                Bootcamp bootcamp = service.scheduleBootcamp(
+                                1L, "Java Developer", "Java Training",
+                                today, today.plusDays(30));
 
-        assertEquals(today, bootcamp.getStartDate());
-        assertSame(bootcamp, service.findById(1L).orElseThrow());
-    }
+                assertEquals(today, bootcamp.getStartDate());
+                assertSame(bootcamp, service.findById(1L).orElseThrow());
+        }
 
-    @Test
-    void shouldAllowBootcampStartingInFuture() {
-        LocalDate startDate = LocalDate.of(2026, 12, 1);
+        @Test
+        void shouldAllowBootcampStartingInFuture() {
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
 
-        Bootcamp bootcamp = service.scheduleBootcamp(
-                1L, "Java Developer", "Java Training",
-                startDate, startDate.plusDays(30));
+                Bootcamp bootcamp = service.scheduleBootcamp(
+                                1L, "Java Developer", "Java Training",
+                                startDate, startDate.plusDays(30));
 
-        assertEquals(startDate, bootcamp.getStartDate());
-    }
+                assertEquals(startDate, bootcamp.getStartDate());
+        }
 
-    @Test
-    void shouldRejectBootcampStartingInPast() {
-        LocalDate startDate = LocalDate.of(2026, 11, 14);
+        @Test
+        void shouldRejectBootcampStartingInPast() {
+                LocalDate startDate = LocalDate.of(2026, 11, 14);
 
-        assertThrows(IllegalArgumentException.class,
-                () -> service.scheduleBootcamp(
-                        1L, "Java Developer", "Java Training",
-                        startDate, startDate.plusDays(30)));
+                assertThrows(IllegalArgumentException.class,
+                                () -> service.scheduleBootcamp(
+                                                1L, "Java Developer", "Java Training",
+                                                startDate, startDate.plusDays(30)));
 
-        assertTrue(service.getBootcamps().isEmpty());
-    }
+                assertTrue(service.getBootcamps().isEmpty());
+        }
 
-    @Test
-    void shouldRejectNullClock() {
-        assertThrows(NullPointerException.class,
-                () -> new BootcampService(null));
-    }
+        @Test
+        void shouldRejectNullClock() {
+                assertThrows(NullPointerException.class,
+                                () -> new BootcampService(null));
+        }
 
-    @Test
-    void shouldRejectDuplicateBootcampId() {
-        LocalDate startDate = LocalDate.of(2026, 12, 1);
+        @Test
+        void shouldRejectDuplicateBootcampId() {
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
 
-        Bootcamp registered = service.scheduleBootcamp(
-                1L, "Java Developer", "Java Training",
-                startDate, startDate.plusDays(30));
+                Bootcamp registered = service.scheduleBootcamp(
+                                1L, "Java Developer", "Java Training",
+                                startDate, startDate.plusDays(30));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> service.scheduleBootcamp(1L, "Advanced Java", "Advanced Training",
-                        startDate, startDate.plusDays(60)));
+                assertThrows(IllegalArgumentException.class,
+                                () -> service.scheduleBootcamp(1L, "Advanced Java", "Advanced Training",
+                                                startDate, startDate.plusDays(60)));
 
-        assertSame(registered, service.findById(1L).orElseThrow());
-        assertEquals(1, service.getBootcamps().size());
-    }
+                assertSame(registered, service.findById(1L).orElseThrow());
+                assertEquals(1, service.getBootcamps().size());
+        }
 
-    @Test
-    void shouldReturnEmptyWhenBootcampIdIsNotFound() {
-        assertTrue(service.findById(999L).isEmpty());
-    }
+        @Test
+        void shouldReturnEmptyWhenBootcampIdIsNotFound() {
+                assertTrue(service.findById(999L).isEmpty());
+        }
 
-    @Test
-    void shouldReturnUnmodifiableBootcampSnapshotInRegistrationOrder() {
-        LocalDate startDate = LocalDate.of(2026, 12, 1);
+        @Test
+        void shouldReturnUnmodifiableBootcampSnapshotInRegistrationOrder() {
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
 
-        Bootcamp first = service.scheduleBootcamp(
-                1L, "Java", "Java Training",
-                startDate, startDate.plusDays(30));
+                Bootcamp first = service.scheduleBootcamp(
+                                1L, "Java", "Java Training",
+                                startDate, startDate.plusDays(30));
 
-        Bootcamp second = service.scheduleBootcamp(
-                2L, "Python", "Python Training",
-                startDate, startDate.plusDays(30));
+                Bootcamp second = service.scheduleBootcamp(
+                                2L, "Python", "Python Training",
+                                startDate, startDate.plusDays(30));
 
-        List<Bootcamp> snapshot = service.getBootcamps();
+                List<Bootcamp> snapshot = service.getBootcamps();
 
-        Bootcamp third = service.scheduleBootcamp(
-                3L, "Kotlin", "Kotlin Training",
-                startDate, startDate.plusDays(30));
+                Bootcamp third = service.scheduleBootcamp(
+                                3L, "Kotlin", "Kotlin Training",
+                                startDate, startDate.plusDays(30));
 
-        assertEquals(List.of(first, second), snapshot);
+                assertEquals(List.of(first, second), snapshot);
 
-        assertThrows(UnsupportedOperationException.class,
-                () -> snapshot.add(third));
+                assertThrows(UnsupportedOperationException.class,
+                                () -> snapshot.add(third));
 
-        assertEquals(
-                List.of(first, second, third),
-                service.getBootcamps());
-    }
+                assertEquals(
+                                List.of(first, second, third),
+                                service.getBootcamps());
+        }
+
+        @Test
+        void shouldRejectNullRepository() {
+                assertThrows(NullPointerException.class,
+                                () -> new BootcampService(FIXED_CLOCK, null));
+        }
+
+        @Test
+        void shouldUseInjectedRepository() {
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                BootcampService injectedService = new BootcampService(FIXED_CLOCK, repository);
+
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+                Bootcamp bootcamp = injectedService.scheduleBootcamp(
+                                42L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                assertSame(
+                                bootcamp,
+                                repository.findById(42L).orElseThrow());
+
+                assertEquals(
+                                List.of(bootcamp),
+                                injectedService.getBootcamps());
+        }
 }
