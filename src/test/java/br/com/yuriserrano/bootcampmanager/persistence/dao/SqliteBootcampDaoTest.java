@@ -12,6 +12,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -414,6 +415,85 @@ class SqliteBootcampDaoTest {
                                 secondDao.findById(second.getId())
                                                 .orElseThrow()
                                                 .getName());
+        }
+
+        @Test
+        void shouldReturnEmptyListWhenNoBootcampsExist()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+
+                assertTrue(dao.findAllById().isEmpty());
+        }
+
+        @Test
+        void shouldListBootcampsByIdAndRestoreTheirContents()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+
+                Bootcamp second = new Bootcamp(
+                                20L,
+                                "Spring Boot",
+                                "Backend Training",
+                                START_DATE,
+                                END_DATE);
+
+                dao.insert(second);
+
+                Bootcamp first = new Bootcamp(
+                                3L,
+                                "Java Developer",
+                                "Java Training",
+                                START_DATE,
+                                END_DATE);
+
+                first.addContent(new Course(
+                                10L, "Java Basics", "Introduction", 8));
+
+                first.lockContents();
+
+                dao.insert(first);
+
+                SqliteBootcampDao reopenedDao = new SqliteBootcampDao(createFactory());
+
+                List<Bootcamp> bootcamps = reopenedDao.findAllById();
+
+                assertEquals(2, bootcamps.size());
+
+                assertEquals(3L, bootcamps.get(0).getId());
+                assertEquals(20L, bootcamps.get(1).getId());
+
+                assertEquals(
+                                "Java Developer",
+                                bootcamps.get(0).getName());
+
+                assertEquals(
+                                "Spring Boot",
+                                bootcamps.get(1).getName());
+
+                assertTrue(bootcamps.get(0).isContentsLocked());
+
+                assertEquals(1, bootcamps.get(0).getContents().size());
+
+                Course restoredCourse = assertInstanceOf(
+                                Course.class,
+                                bootcamps.get(0).getContents().get(0));
+
+                assertEquals("Java Basics", restoredCourse.getTitle());
+                assertEquals(8, restoredCourse.getDurationHours());
+
+                assertTrue(bootcamps.get(1).getContents().isEmpty());
+                assertFalse(bootcamps.get(1).isContentsLocked());
+
+                assertThrows(UnsupportedOperationException.class,
+                                () -> bootcamps.clear());
         }
 
 }

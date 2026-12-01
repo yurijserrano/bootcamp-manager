@@ -6,6 +6,8 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -257,6 +259,46 @@ public final class SqliteBootcampDao {
 
                 return Optional.of(bootcamp);
             }
+        }
+    }
+
+    /**
+     * Returns all persisted bootcamps ordered by ascending ID.
+     *
+     * @return an unmodifiable list of bootcamps ordered by ID
+     * @throws SQLException if a query fails
+     */
+    public List<Bootcamp> findAllById() throws SQLException {
+
+        String sql = """
+                SELECT id
+                FROM bootcamps
+                ORDER BY id ASC
+                """;
+
+        try (Connection connection = connectionFactory.openConnection()) {
+
+            List<Long> ids = new ArrayList<>();
+
+            try (PreparedStatement statement = connection.prepareStatement(sql);
+                    ResultSet results = statement.executeQuery()) {
+
+                while (results.next()) {
+                    ids.add(results.getLong("id"));
+                }
+            }
+
+            List<Bootcamp> bootcamps = new ArrayList<>(ids.size());
+
+            for (long id : ids) {
+                Bootcamp bootcamp = findById(connection, id)
+                        .orElseThrow(() -> new SQLException(
+                                "Bootcamp disappeared during listing: " + id));
+
+                bootcamps.add(bootcamp);
+            }
+
+            return List.copyOf(bootcamps);
         }
     }
 
