@@ -10,6 +10,9 @@ import java.nio.file.Path;
 import java.util.Objects;
 
 import br.com.yuriserrano.bootcampmanager.cli.BootcampCli;
+import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
+import br.com.yuriserrano.bootcampmanager.service.SqliteDeveloperLookup;
+import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
 
@@ -68,12 +71,14 @@ public final class BootcampManagerApplication {
             return 2;
         }
 
+        SqliteConnectionFactory factory;
+
         try {
             Path databasePath = args.length == 0
                     ? DEFAULT_DATABASE_PATH
                     : Path.of(args[0]);
 
-            initializeDatabase(databasePath);
+            factory = initializeDatabase(databasePath);
         } catch (RuntimeException exception) {
             errorOutput.println(
                     "Failed to initialize database: "
@@ -81,18 +86,28 @@ public final class BootcampManagerApplication {
             return 1;
         }
 
-        run(input, output);
+        DeveloperLookup developerLookup = new SqliteDeveloperLookup(
+                new SqliteDeveloperDao(factory));
+
+        run(input, output, developerLookup);
         return 0;
     }
 
     /**
-     * Creates and runs the CLI with the supplied streams.
+     * Creates and runs the CLI with the supplied dependencies.
      *
-     * @param input  the input source
-     * @param output the output destination
+     * @param input           the input source
+     * @param output          the output destination
+     * @param developerLookup the developer lookup service
      */
-    static void run(Reader input, Writer output) {
-        BootcampCli cli = new BootcampCli(input, output);
+    static void run(
+            Reader input,
+            Writer output,
+            DeveloperLookup developerLookup) {
+
+        BootcampCli cli = new BootcampCli(
+                input, output, developerLookup);
+
         cli.run();
     }
 

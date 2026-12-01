@@ -1,10 +1,18 @@
 package br.com.yuriserrano.bootcampmanager.cli;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.util.Optional;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
+
+import br.com.yuriserrano.bootcampmanager.model.Developer;
+import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +23,9 @@ class BootcampCliTest {
         StringWriter output = new StringWriter();
 
         BootcampCli cli = new BootcampCli(
-                new StringReader("0\n"), output);
+                new StringReader("0\n"),
+                output,
+                id -> Optional.empty());
 
         cli.run();
 
@@ -28,7 +38,9 @@ class BootcampCliTest {
         StringWriter output = new StringWriter();
 
         BootcampCli cli = new BootcampCli(
-                new StringReader("99\n0\n"), output);
+                new StringReader("99\n0\n"),
+                output,
+                id -> Optional.empty());
 
         cli.run();
 
@@ -41,11 +53,129 @@ class BootcampCliTest {
         StringWriter output = new StringWriter();
 
         BootcampCli cli = new BootcampCli(
-                new StringReader(""), output);
+                new StringReader(""),
+                output,
+                id -> Optional.empty());
 
         cli.run();
 
         assertTrue(output.toString().contains("Choose an option:"));
         assertFalse(output.toString().contains("Goodbye!"));
     }
+
+    @Test
+    void shouldDisplayDeveloperWhenFound() {
+        StringWriter output = new StringWriter();
+        AtomicLong requestedId = new AtomicLong();
+
+        DeveloperLookup lookup = id -> {
+            requestedId.set(id);
+
+            return Optional.of(new Developer(
+                    7L, "Beatriz", "beatriz@example.com"));
+        };
+
+        BootcampCli cli = new BootcampCli(
+                new StringReader("1\n7\n0\n"), output, lookup);
+
+        cli.run();
+
+        assertEquals(7L, requestedId.get());
+        assertTrue(output.toString().contains("ID: 7"));
+        assertTrue(output.toString().contains("Name: Beatriz"));
+        assertTrue(output.toString().contains("Email: beatriz@example.com"));
+    }
+
+    @Test
+    void shouldReportMissingDeveloper() {
+        StringWriter output = new StringWriter();
+
+        BootcampCli cli = new BootcampCli(
+                new StringReader("1\n999\n0\n"),
+                output,
+                id -> Optional.empty());
+
+        cli.run();
+
+        assertTrue(output.toString().contains("Developer not found."));
+        assertTrue(output.toString().contains("Goodbye!"));
+    }
+
+    @Test
+    void shouldRejectInvalidIdsWithoutCallingLookup() {
+        StringWriter output = new StringWriter();
+        AtomicInteger calls = new AtomicInteger();
+
+        DeveloperLookup lookup = id -> {
+            calls.incrementAndGet();
+            return Optional.empty();
+        };
+
+        BootcampCli cli = new BootcampCli(
+                new StringReader(
+                        "1\nabc\n1\n0\n1\n-1\n1\n9223372036854775808\n0\n"),
+                output,
+                lookup);
+
+        cli.run();
+
+        assertEquals(0, calls.get());
+        assertTrue(output.toString().contains("Invalid developer ID."));
+        assertTrue(output.toString().contains("Goodbye!"));
+    }
+
+    @Test
+    void shouldHandleLookupFailureWithoutExposingDetails() {
+        StringWriter output = new StringWriter();
+
+        DeveloperLookup lookup = id -> {
+            throw new IllegalStateException("Sensitive database details");
+        };
+
+        BootcampCli cli = new BootcampCli(
+                new StringReader("1\n7\n0\n"), output, lookup);
+
+        cli.run();
+
+        assertTrue(output.toString().contains(
+                "Unable to retrieve developer."));
+        assertFalse(output.toString().contains(
+                "Sensitive database details"));
+        assertTrue(output.toString().contains("Goodbye!"));
+    }
+
+    @Test
+    void shouldExitWhenInputEndsDuringDeveloperLookup() {
+        StringWriter output = new StringWriter();
+
+        BootcampCli cli = new BootcampCli(
+                new StringReader("1\n"),
+                output,
+                id -> Optional.empty());
+
+        cli.run();
+
+        assertTrue(output.toString().contains("Developer ID:"));
+        assertFalse(output.toString().contains("Goodbye!"));
+    }
+
+    @Test
+    void shouldRejectNullDependencies() {
+        DeveloperLookup lookup = id -> Optional.empty();
+
+        assertThrows(NullPointerException.class,
+                () -> new BootcampCli(
+                        null, new StringWriter(), lookup));
+
+        assertThrows(NullPointerException.class,
+                () -> new BootcampCli(
+                        new StringReader("0\n"), null, lookup));
+
+        assertThrows(NullPointerException.class,
+                () -> new BootcampCli(
+                        new StringReader("0\n"),
+                        new StringWriter(),
+                        null));
+    }
+
 }
