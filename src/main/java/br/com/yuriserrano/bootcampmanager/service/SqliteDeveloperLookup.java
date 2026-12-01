@@ -1,6 +1,7 @@
 package br.com.yuriserrano.bootcampmanager.service;
 
 import java.sql.SQLException;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -37,6 +38,24 @@ public final class SqliteDeveloperLookup implements DeveloperLookup {
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Failed to retrieve developer", exception);
+        }
+    }
+
+    /**
+     * Finds developers matching a full or partial name.
+     *
+     * @param name the name or search fragment
+     * @return matching developers ordered by normalized name and ID
+     * @throws IllegalArgumentException if name is null or blank
+     * @throws IllegalStateException    if the database query fails
+     */
+    public List<Developer> findByName(String name) {
+        try {
+            return developerDao.findByName(name);
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Unable to retrieve developers by name",
+                    exception);
         }
     }
 
