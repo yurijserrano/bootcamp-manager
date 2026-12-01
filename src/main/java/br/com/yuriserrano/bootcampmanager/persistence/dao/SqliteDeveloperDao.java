@@ -4,6 +4,8 @@ import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -113,4 +115,48 @@ public final class SqliteDeveloperDao {
             }
         }
     }
+
+    /**
+     * Finds developers whose names contain the given search fragment.
+     *
+     * @param name the name or partial name to search for
+     * @return matching developers ordered by normalized name and ID
+     * @throws IllegalArgumentException if name is null or blank
+     * @throws SQLException             if the database query fails
+     */
+    public List<Developer> findByName(String name) throws SQLException {
+        String normalizedName = DeveloperNameNormalizer.normalize(name);
+
+        String escapedName = normalizedName
+                .replace("!", "!!")
+                .replace("%", "!%")
+                .replace("_", "!_");
+
+        String sql = """
+                SELECT id, name, email
+                FROM developers
+                WHERE name_search LIKE ? ESCAPE '!'
+                ORDER BY name_search, id
+                """;
+
+        try (Connection connection = connectionFactory.openConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setString(1, "%" + escapedName + "%");
+
+            try (ResultSet results = statement.executeQuery()) {
+                List<Developer> developers = new ArrayList<>();
+
+                while (results.next()) {
+                    developers.add(new Developer(
+                            results.getLong("id"),
+                            results.getString("name"),
+                            results.getString("email")));
+                }
+
+                return developers;
+            }
+        }
+    }
+
 }
