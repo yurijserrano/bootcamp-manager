@@ -310,7 +310,8 @@ public final class SqliteBootcampDao {
      * @param startDate   the bootcamp start date
      * @param endDate     the bootcamp end date
      * @return the persisted bootcamp with its generated ID
-     * @throws SQLException if the insertion fails
+     * @throws IllegalArgumentException if the bootcamp details are invalid
+     * @throws SQLException             if the insertion fails
      */
     public Bootcamp insertWithGeneratedId(
             String name,
@@ -325,6 +326,11 @@ public final class SqliteBootcampDao {
                 RETURNING id
                 """;
 
+        Bootcamp.validateDetails(
+                name,
+                description,
+                startDate,
+                endDate);
         String trimmedName = name.strip();
         String trimmedDescription = description.strip();
 

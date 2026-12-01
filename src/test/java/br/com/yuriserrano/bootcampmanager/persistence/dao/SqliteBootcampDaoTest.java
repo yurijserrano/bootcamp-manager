@@ -496,4 +496,74 @@ class SqliteBootcampDaoTest {
                                 () -> bootcamps.clear());
         }
 
+        @Test
+        void shouldRejectInvalidDetailsBeforeInserting()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> dao.insertWithGeneratedId(
+                                                null, "Training", START_DATE, END_DATE));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> dao.insertWithGeneratedId(
+                                                "   ", "Training", START_DATE, END_DATE));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> dao.insertWithGeneratedId(
+                                                "Java", null, START_DATE, END_DATE));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> dao.insertWithGeneratedId(
+                                                "Java", "   ", START_DATE, END_DATE));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> dao.insertWithGeneratedId(
+                                                "Java", "Training", null, END_DATE));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> dao.insertWithGeneratedId(
+                                                "Java", "Training", START_DATE, null));
+
+                assertTrue(dao.findAllById().isEmpty());
+
+                Bootcamp valid = dao.insertWithGeneratedId(
+                                "Java",
+                                "Training",
+                                START_DATE,
+                                END_DATE);
+
+                assertEquals(1L, valid.getId());
+        }
+
+        @Test
+        void shouldRejectReversedDateRangeWithoutPersistence()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> dao.insertWithGeneratedId(
+                                                "Java Bootcamp",
+                                                "Java Training",
+                                                END_DATE,
+                                                START_DATE));
+
+                assertTrue(dao.findAllById().isEmpty());
+
+                Bootcamp valid = dao.insertWithGeneratedId(
+                                "Java Bootcamp",
+                                "Java Training",
+                                START_DATE,
+                                END_DATE);
+
+                assertEquals(1L, valid.getId());
+        }
 }
