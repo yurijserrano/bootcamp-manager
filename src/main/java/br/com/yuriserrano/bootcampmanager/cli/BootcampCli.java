@@ -10,6 +10,7 @@ import java.util.Scanner;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
+import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 
 /**
  * Provides a simple interactive menu for Bootcamp Manager.
@@ -19,19 +20,22 @@ public final class BootcampCli {
     private final Scanner input;
     private final PrintWriter output;
     private final DeveloperLookup developerLookup;
+    private final DeveloperRegistration developerRegistration;
 
     /**
      * Creates a CLI with externally supplied dependencies.
      *
-     * @param input           the input source
-     * @param output          the output destination
-     * @param developerLookup the developer lookup service
+     * @param input                 the input source
+     * @param output                the output destination
+     * @param developerLookup       the developer lookup service
+     * @param developerRegistration the developer registration service
      * @throws NullPointerException if an argument is null
      */
     public BootcampCli(
             Reader input,
             Writer output,
-            DeveloperLookup developerLookup) {
+            DeveloperLookup developerLookup,
+            DeveloperRegistration developerRegistration) {
 
         this.input = new Scanner(
                 Objects.requireNonNull(input, "Input cannot be null"));
@@ -42,6 +46,9 @@ public final class BootcampCli {
 
         this.developerLookup = Objects.requireNonNull(
                 developerLookup, "Developer lookup cannot be null");
+
+        this.developerRegistration = Objects.requireNonNull(
+                developerRegistration, "Developer registration cannot be null");
     }
 
     /**
@@ -52,6 +59,7 @@ public final class BootcampCli {
             output.println("=== Bootcamp Manager ===");
             output.println("1 - Find developer by ID");
             output.println("2 - Find developers by name");
+            output.println("3 - Register developer");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -74,6 +82,11 @@ public final class BootcampCli {
                 }
                 case "2" -> {
                     if (!findDevelopersByName()) {
+                        return;
+                    }
+                }
+                case "3" -> {
+                    if (!registerDeveloper()) {
                         return;
                     }
                 }
@@ -172,6 +185,57 @@ public final class BootcampCli {
             output.println("Invalid developer name.");
         } catch (IllegalStateException exception) {
             output.println("Unable to retrieve developers.");
+        }
+
+        return true;
+    }
+
+    /**
+     * Performs an interactive developer registration.
+     *
+     * @return false if the input stream has ended
+     */
+    private boolean registerDeveloper() {
+        output.print("Developer name: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String name = input.nextLine().strip();
+
+        if (name.isBlank()) {
+            output.println("Invalid developer name.");
+            return true;
+        }
+
+        output.print("Developer email: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String email = input.nextLine().strip();
+
+        if (email.isBlank()) {
+            output.println("Invalid developer email.");
+            return true;
+        }
+
+        try {
+            Developer developer = developerRegistration.register(
+                    name, email);
+
+            output.println();
+            output.println("Developer registered successfully.");
+            printDeveloper(developer);
+
+        } catch (IllegalArgumentException exception) {
+            output.println("Invalid developer data.");
+        } catch (IllegalStateException exception) {
+            output.println("Unable to register developer.");
         }
 
         return true;

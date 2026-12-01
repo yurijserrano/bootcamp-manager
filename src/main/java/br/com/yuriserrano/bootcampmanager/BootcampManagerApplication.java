@@ -11,7 +11,9 @@ import java.util.Objects;
 
 import br.com.yuriserrano.bootcampmanager.cli.BootcampCli;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
+import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 import br.com.yuriserrano.bootcampmanager.service.SqliteDeveloperLookup;
+import br.com.yuriserrano.bootcampmanager.service.SqliteDeveloperRegistration;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
@@ -86,27 +88,36 @@ public final class BootcampManagerApplication {
             return 1;
         }
 
-        DeveloperLookup developerLookup = new SqliteDeveloperLookup(
-                new SqliteDeveloperDao(factory));
+        SqliteDeveloperDao developerDao = new SqliteDeveloperDao(factory);
 
-        run(input, output, developerLookup);
+        DeveloperLookup developerLookup = new SqliteDeveloperLookup(developerDao);
+
+        DeveloperRegistration developerRegistration = new SqliteDeveloperRegistration(developerDao);
+
+        run(input, output, developerLookup, developerRegistration);
         return 0;
+
     }
 
     /**
      * Creates and runs the CLI with the supplied dependencies.
      *
-     * @param input           the input source
-     * @param output          the output destination
-     * @param developerLookup the developer lookup service
+     * @param input                 the input source
+     * @param output                the output destination
+     * @param developerLookup       the developer lookup service
+     * @param developerRegistration the developer registration service
      */
     static void run(
             Reader input,
             Writer output,
-            DeveloperLookup developerLookup) {
+            DeveloperLookup developerLookup,
+            DeveloperRegistration developerRegistration) {
 
         BootcampCli cli = new BootcampCli(
-                input, output, developerLookup);
+                input,
+                output,
+                developerLookup,
+                developerRegistration);
 
         cli.run();
     }

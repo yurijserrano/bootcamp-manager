@@ -15,10 +15,15 @@ import java.util.concurrent.atomic.AtomicLong;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
+import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 
 import org.junit.jupiter.api.Test;
 
 class BootcampCliTest {
+
+        private static final DeveloperRegistration UNUSED_REGISTRATION = (name, email) -> {
+                throw new AssertionError("Unexpected developer registration");
+        };
 
         private static DeveloperLookup lookupById(
                         LongFunction<Optional<Developer>> findById) {
@@ -44,7 +49,8 @@ class BootcampCliTest {
                 BootcampCli cli = new BootcampCli(
                                 new StringReader("0\n"),
                                 output,
-                                lookupById(id -> Optional.empty()));
+                                lookupById(id -> Optional.empty()),
+                                UNUSED_REGISTRATION);
 
                 cli.run();
 
@@ -59,7 +65,8 @@ class BootcampCliTest {
                 BootcampCli cli = new BootcampCli(
                                 new StringReader("99\n0\n"),
                                 output,
-                                lookupById(id -> Optional.empty()));
+                                lookupById(id -> Optional.empty()),
+                                UNUSED_REGISTRATION);
 
                 cli.run();
 
@@ -74,7 +81,8 @@ class BootcampCliTest {
                 BootcampCli cli = new BootcampCli(
                                 new StringReader(""),
                                 output,
-                                lookupById(id -> Optional.empty()));
+                                lookupById(id -> Optional.empty()),
+                                UNUSED_REGISTRATION);
 
                 cli.run();
 
@@ -95,7 +103,7 @@ class BootcampCliTest {
                 });
 
                 BootcampCli cli = new BootcampCli(
-                                new StringReader("1\n7\n0\n"), output, lookup);
+                                new StringReader("1\n7\n0\n"), output, lookup, UNUSED_REGISTRATION);
 
                 cli.run();
 
@@ -113,7 +121,8 @@ class BootcampCliTest {
                 BootcampCli cli = new BootcampCli(
                                 new StringReader("1\n999\n0\n"),
                                 output,
-                                lookupById(id -> Optional.empty()));
+                                lookupById(id -> Optional.empty()),
+                                UNUSED_REGISTRATION);
 
                 cli.run();
 
@@ -135,7 +144,8 @@ class BootcampCliTest {
                                 new StringReader(
                                                 "1\nabc\n1\n0\n1\n-1\n1\n9223372036854775808\n0\n"),
                                 output,
-                                lookup);
+                                lookup,
+                                UNUSED_REGISTRATION);
 
                 cli.run();
 
@@ -153,7 +163,7 @@ class BootcampCliTest {
                 });
 
                 BootcampCli cli = new BootcampCli(
-                                new StringReader("1\n7\n0\n"), output, lookup);
+                                new StringReader("1\n7\n0\n"), output, lookup, UNUSED_REGISTRATION);
 
                 cli.run();
 
@@ -171,7 +181,8 @@ class BootcampCliTest {
                 BootcampCli cli = new BootcampCli(
                                 new StringReader("1\n"),
                                 output,
-                                lookupById(id -> Optional.empty()));
+                                lookupById(id -> Optional.empty()),
+                                UNUSED_REGISTRATION);
 
                 cli.run();
 
@@ -185,16 +196,24 @@ class BootcampCliTest {
 
                 assertThrows(NullPointerException.class,
                                 () -> new BootcampCli(
-                                                null, new StringWriter(), lookup));
+                                                null, new StringWriter(), lookup, UNUSED_REGISTRATION));
 
                 assertThrows(NullPointerException.class,
                                 () -> new BootcampCli(
-                                                new StringReader("0\n"), null, lookup));
+                                                new StringReader("0\n"), null, lookup, UNUSED_REGISTRATION));
 
                 assertThrows(NullPointerException.class,
                                 () -> new BootcampCli(
                                                 new StringReader("0\n"),
                                                 new StringWriter(),
+                                                null,
+                                                UNUSED_REGISTRATION));
+
+                assertThrows(NullPointerException.class,
+                                () -> new BootcampCli(
+                                                new StringReader("0\n"),
+                                                new StringWriter(),
+                                                lookupById(id -> Optional.empty()),
                                                 null));
         }
 

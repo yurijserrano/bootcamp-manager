@@ -18,6 +18,7 @@ import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
+import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -42,12 +43,17 @@ class BootcampManagerApplicationTest {
                         }
                 };
 
+                DeveloperRegistration registration = (name, email) -> {
+                        throw new AssertionError("Unexpected developer registration");
+                };
+
                 StringWriter output = new StringWriter();
 
                 BootcampManagerApplication.run(
                                 new StringReader("0\n"),
                                 output,
-                                lookup);
+                                lookup,
+                                registration);
 
                 String result = output.toString();
 
@@ -237,4 +243,43 @@ class BootcampManagerApplicationTest {
                 assertTrue(result.contains("Goodbye!"));
                 assertTrue(errors.toString().isEmpty());
         }
+
+        @Test
+        void shouldRegisterAndFindDeveloperThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve("registration-cli.db");
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                "3\nJoão Silva\njoao@example.com\n"
+                                                                + "2\nJOAO\n"
+                                                                + "1\n1\n"
+                                                                + "0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(result.contains("Developer registered successfully."));
+                assertTrue(result.contains("ID:     1"));
+                assertTrue(result.contains("1 developer found."));
+                assertTrue(result.contains("Name:   João Silva"));
+                assertTrue(result.contains("Goodbye!"));
+                assertTrue(errors.toString().isEmpty());
+
+                SqliteDeveloperDao dao = new SqliteDeveloperDao(
+                                new SqliteConnectionFactory(databasePath));
+
+                Developer persisted = dao.findById(1L).orElseThrow();
+
+                assertEquals("João Silva", persisted.getName());
+                assertEquals("joao@example.com", persisted.getEmail());
+        }
+
 }
