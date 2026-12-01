@@ -331,4 +331,89 @@ class SqliteBootcampDaoTest {
                 assertEquals(1, afterRollback.getContents().size());
                 assertEquals(10L, afterRollback.getContents().get(0).getId());
         }
+
+        @Test
+        void shouldGenerateIdsAndRestoreBootcamps() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+
+                Bootcamp first = dao.insertWithGeneratedId(
+                                "  Java Bootcamp  ",
+                                "  Java Training  ",
+                                START_DATE,
+                                END_DATE);
+
+                Bootcamp second = dao.insertWithGeneratedId(
+                                "Spring Boot",
+                                "Backend Training",
+                                START_DATE,
+                                END_DATE);
+
+                assertEquals(1L, first.getId());
+                assertEquals(2L, second.getId());
+
+                SqliteBootcampDao reopenedDao = new SqliteBootcampDao(createFactory());
+
+                Bootcamp restored = reopenedDao
+                                .findById(first.getId())
+                                .orElseThrow();
+
+                assertEquals("Java Bootcamp", restored.getName());
+                assertEquals("Java Training", restored.getDescription());
+                assertEquals(START_DATE, restored.getStartDate());
+                assertEquals(END_DATE, restored.getEndDate());
+
+                assertTrue(restored.getContents().isEmpty());
+                assertFalse(restored.isContentsLocked());
+
+                assertEquals(
+                                "Spring Boot",
+                                reopenedDao.findById(second.getId())
+                                                .orElseThrow()
+                                                .getName());
+        }
+
+        @Test
+        void shouldContinueGeneratedIdsAfterReopeningDatabase()
+                        throws Exception {
+
+                SqliteConnectionFactory firstFactory = createFactory();
+                new SqliteSchemaMigrator(firstFactory).migrate();
+
+                SqliteBootcampDao firstDao = new SqliteBootcampDao(firstFactory);
+
+                Bootcamp first = firstDao.insertWithGeneratedId(
+                                "Java Bootcamp",
+                                "Java Training",
+                                START_DATE,
+                                END_DATE);
+
+                SqliteConnectionFactory secondFactory = createFactory();
+
+                SqliteBootcampDao secondDao = new SqliteBootcampDao(secondFactory);
+
+                Bootcamp second = secondDao.insertWithGeneratedId(
+                                "Spring Boot",
+                                "Backend Training",
+                                START_DATE,
+                                END_DATE);
+
+                assertEquals(1L, first.getId());
+                assertEquals(2L, second.getId());
+
+                assertEquals(
+                                "Java Bootcamp",
+                                secondDao.findById(first.getId())
+                                                .orElseThrow()
+                                                .getName());
+
+                assertEquals(
+                                "Spring Boot",
+                                secondDao.findById(second.getId())
+                                                .orElseThrow()
+                                                .getName());
+        }
+
 }
