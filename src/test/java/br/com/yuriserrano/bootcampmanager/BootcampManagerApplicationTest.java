@@ -282,4 +282,73 @@ class BootcampManagerApplicationTest {
                 assertEquals("joao@example.com", persisted.getEmail());
         }
 
+        @Test
+        void shouldPreserveDevelopersAcrossApplicationRestarts()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve("persistent-cli.db");
+
+                // First application execution: register two developers.
+                StringWriter firstOutput = new StringWriter();
+                StringWriter firstErrors = new StringWriter();
+
+                int firstExitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                "3\nYuri Serrano\nyuri@example.com\n"
+                                                                + "3\nBeatriz Domingos\nbeatriz@example.com\n"
+                                                                + "0\n"),
+                                firstOutput,
+                                firstErrors);
+
+                assertEquals(0, firstExitCode);
+                assertTrue(firstErrors.toString().isEmpty());
+
+                String firstResult = firstOutput.toString();
+
+                assertTrue(firstResult.contains("ID:     1"));
+                assertTrue(firstResult.contains("ID:     2"));
+                assertTrue(firstResult.contains("Goodbye!"));
+
+                // Second execution: retrieve existing developers and register another.
+                StringWriter secondOutput = new StringWriter();
+                StringWriter secondErrors = new StringWriter();
+
+                int secondExitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                "1\n1\n"
+                                                                + "1\n2\n"
+                                                                + "2\nYURI\n"
+                                                                + "3\nRuth Santos\nruth@example.com\n"
+                                                                + "0\n"),
+                                secondOutput,
+                                secondErrors);
+
+                assertEquals(0, secondExitCode);
+                assertTrue(secondErrors.toString().isEmpty());
+
+                String secondResult = secondOutput.toString();
+
+                assertTrue(secondResult.contains("Name:   Yuri Serrano"));
+                assertTrue(secondResult.contains("Name:   Beatriz Domingos"));
+                assertTrue(secondResult.contains("1 developer found."));
+                assertTrue(secondResult.contains("Name:   Ruth Santos"));
+                assertTrue(secondResult.contains("ID:     3"));
+                assertTrue(secondResult.contains("Goodbye!"));
+
+                // Verify all three developers remain persisted.
+                SqliteDeveloperDao dao = new SqliteDeveloperDao(
+                                new SqliteConnectionFactory(databasePath));
+
+                assertEquals("Yuri Serrano",
+                                dao.findById(1L).orElseThrow().getName());
+
+                assertEquals("Beatriz Domingos",
+                                dao.findById(2L).orElseThrow().getName());
+
+                assertEquals("Ruth Santos",
+                                dao.findById(3L).orElseThrow().getName());
+        }
+
 }
