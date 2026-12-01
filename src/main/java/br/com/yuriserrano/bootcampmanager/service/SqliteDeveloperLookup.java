@@ -49,6 +49,7 @@ public final class SqliteDeveloperLookup implements DeveloperLookup {
      * @throws IllegalArgumentException if name is null or blank
      * @throws IllegalStateException    if the database query fails
      */
+    @Override
     public List<Developer> findByName(String name) {
         try {
             return developerDao.findByName(name);

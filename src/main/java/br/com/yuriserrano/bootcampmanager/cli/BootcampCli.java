@@ -3,6 +3,7 @@ package br.com.yuriserrano.bootcampmanager.cli;
 import java.io.PrintWriter;
 import java.io.Reader;
 import java.io.Writer;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Scanner;
@@ -50,6 +51,7 @@ public final class BootcampCli {
         while (true) {
             output.println("=== Bootcamp Manager ===");
             output.println("1 - Find developer by ID");
+            output.println("2 - Find developers by name");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -66,7 +68,12 @@ public final class BootcampCli {
                     return;
                 }
                 case "1" -> {
-                    if (!findDeveloper()) {
+                    if (!findDeveloperById()) {
+                        return;
+                    }
+                }
+                case "2" -> {
+                    if (!findDevelopersByName()) {
                         return;
                     }
                 }
@@ -76,11 +83,11 @@ public final class BootcampCli {
     }
 
     /**
-     * Performs an interactive developer lookup.
+     * Performs an interactive developer lookup by ID.
      *
      * @return false if the input stream has ended
      */
-    private boolean findDeveloper() {
+    private boolean findDeveloperById() {
         output.print("Developer ID: ");
         output.flush();
 
@@ -111,16 +118,73 @@ public final class BootcampCli {
                 return true;
             }
 
-            Developer developer = result.orElseThrow();
-
-            output.println("ID: " + developer.getId());
-            output.println("Name: " + developer.getName());
-            output.println("Email: " + developer.getEmail());
+            output.println("Developer");
+            printDeveloper(result.orElseThrow());
 
         } catch (IllegalStateException exception) {
             output.println("Unable to retrieve developer.");
         }
 
         return true;
+    }
+
+    /**
+     * Performs an interactive developer lookup by name.
+     *
+     * @return false if the input stream has ended
+     */
+    private boolean findDevelopersByName() {
+        output.print("Developer name: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String name = input.nextLine().strip();
+
+        if (name.isBlank()) {
+            output.println("Invalid developer name.");
+            return true;
+        }
+
+        try {
+            List<Developer> developers = developerLookup.findByName(name);
+
+            if (developers.isEmpty()) {
+                output.println("No developers found.");
+                return true;
+            }
+
+            int count = developers.size();
+
+            output.println(count + (count == 1
+                    ? " developer found."
+                    : " developers found."));
+
+            for (int i = 0; i < count; i++) {
+                output.println();
+                output.println("Developer #" + (i + 1));
+                printDeveloper(developers.get(i));
+            }
+
+        } catch (IllegalArgumentException exception) {
+            output.println("Invalid developer name.");
+        } catch (IllegalStateException exception) {
+            output.println("Unable to retrieve developers.");
+        }
+
+        return true;
+    }
+
+    /**
+     * Prints a developer using the shared CLI format.
+     *
+     * @param developer the developer to display
+     */
+    private void printDeveloper(Developer developer) {
+        output.println("  ID:     " + developer.getId());
+        output.println("  Name:   " + developer.getName());
+        output.println("  Email:  " + developer.getEmail());
     }
 }

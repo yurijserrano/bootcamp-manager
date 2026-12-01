@@ -11,11 +11,13 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
+import java.util.List;
 import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
+import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -27,12 +29,25 @@ class BootcampManagerApplicationTest {
 
         @Test
         void shouldStartCliAndExitUsingInjectedStreams() {
+
+                DeveloperLookup lookup = new DeveloperLookup() {
+                        @Override
+                        public Optional<Developer> findById(long id) {
+                                return Optional.empty();
+                        }
+
+                        @Override
+                        public List<Developer> findByName(String name) {
+                                return List.of();
+                        }
+                };
+
                 StringWriter output = new StringWriter();
 
                 BootcampManagerApplication.run(
                                 new StringReader("0\n"),
                                 output,
-                                id -> Optional.empty());
+                                lookup);
 
                 String result = output.toString();
 
@@ -178,9 +193,48 @@ class BootcampManagerApplicationTest {
                                 errors);
 
                 assertEquals(0, exitCode);
-                assertTrue(output.toString().contains("ID: 29"));
-                assertTrue(output.toString().contains("Name: Ruth"));
-                assertTrue(output.toString().contains("Email: ruth@example.com"));
+                assertTrue(output.toString().contains("ID:     29"));
+                assertTrue(output.toString().contains("Name:   Ruth"));
+                assertTrue(output.toString().contains(
+                                "Email:  ruth@example.com"));
+                assertTrue(errors.toString().isEmpty());
+        }
+
+        @Test
+        void shouldFindDevelopersByNameFromInitializedDatabase()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve("name-lookup.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+
+                SqliteDeveloperDao dao = new SqliteDeveloperDao(factory);
+
+                dao.insert(new Developer(1L, "João Silva", "joao@example.com"));
+                dao.insert(new Developer(2L, "José Lima", "jose@example.com"));
+                dao.insert(new Developer(3L, "Joana Costa", "joana@example.com"));
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("2\nJO\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(result.contains("3 developers found."));
+                assertTrue(result.contains("Name:   Joana Costa"));
+                assertTrue(result.contains("Name:   João Silva"));
+                assertTrue(result.contains("Name:   José Lima"));
+
+                assertTrue(result.indexOf("Name:   Joana Costa") < result.indexOf("Name:   João Silva"));
+                assertTrue(result.indexOf("Name:   João Silva") < result.indexOf("Name:   José Lima"));
+
+                assertTrue(result.contains("Goodbye!"));
                 assertTrue(errors.toString().isEmpty());
         }
 }
