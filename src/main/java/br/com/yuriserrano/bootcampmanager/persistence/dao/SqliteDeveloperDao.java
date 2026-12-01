@@ -9,6 +9,7 @@ import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
+import br.com.yuriserrano.bootcampmanager.search.DeveloperNameNormalizer;
 
 /**
  * Provides SQLite persistence operations for developers.
@@ -39,15 +40,19 @@ public final class SqliteDeveloperDao {
         Objects.requireNonNull(developer, "Developer cannot be null");
 
         String sql = """
-                INSERT INTO developers (id, name, email)
-                VALUES (?, ?, ?)
+                INSERT INTO developers (id, name, email, name_search)
+                VALUES (?, ?, ?, ?)
                 """;
 
         try (Connection connection = connectionFactory.openConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
+
             statement.setLong(1, developer.getId());
             statement.setString(2, developer.getName());
             statement.setString(3, developer.getEmail());
+            statement.setString(
+                    4,
+                    DeveloperNameNormalizer.normalize(developer.getName()));
 
             statement.executeUpdate();
         }

@@ -76,7 +76,7 @@ class BootcampManagerApplicationTest {
                                                 """)) {
 
                         assertTrue(results.next());
-                        assertEquals(1, results.getInt(1));
+                        assertEquals(2, results.getInt(1));
                 }
         }
 
