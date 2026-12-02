@@ -1,0 +1,104 @@
+package br.com.yuriserrano.bootcampmanager.service;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
+import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
+import br.com.yuriserrano.bootcampmanager.repository.SqliteBootcampRepository;
+
+class SqliteBootcampServiceTest {
+
+    private static final Clock FIXED_CLOCK = Clock.fixed(
+            Instant.parse("2026-11-16T15:00:00Z"),
+            ZoneId.of("America/Sao_Paulo"));
+
+    @TempDir
+    Path tempDir;
+
+    private SqliteConnectionFactory createFactory() {
+        return new SqliteConnectionFactory(
+                tempDir.resolve("bootcamp-service-test.db"));
+    }
+
+    private BootcampService createService() {
+        return new BootcampService(
+                FIXED_CLOCK,
+                new SqliteBootcampRepository(
+                        new SqliteBootcampDao(createFactory())));
+    }
+
+    @Test
+    void shouldPersistScheduledBootcampAcrossServiceInstances()
+            throws Exception {
+
+        new SqliteSchemaMigrator(createFactory()).migrate();
+
+        BootcampService firstService = createService();
+
+        LocalDate startDate = LocalDate.of(2026, 12, 1);
+        LocalDate endDate = startDate.plusDays(30);
+
+        Bootcamp registered = firstService.scheduleBootcamp(
+                20L,
+                "Java Developer",
+                "Java Training",
+                startDate,
+                endDate);
+
+        BootcampService reopenedService = createService();
+
+        Bootcamp restored = reopenedService
+                .findById(registered.getId())
+                .orElseThrow();
+
+        assertEquals(20L, restored.getId());
+        assertEquals("Java Developer", restored.getName());
+        assertEquals("Java Training", restored.getDescription());
+        assertEquals(startDate, restored.getStartDate());
+        assertEquals(endDate, restored.getEndDate());
+
+        List<Bootcamp> bootcamps = reopenedService.getBootcamps();
+
+        assertEquals(1, bootcamps.size());
+        assertEquals(20L, bootcamps.get(0).getId());
+    }
+
+    @Test
+    void shouldRejectPastDateWithoutPersistingBootcamp()
+            throws Exception {
+
+        new SqliteSchemaMigrator(createFactory()).migrate();
+
+        BootcampService service = createService();
+
+        LocalDate pastDate = LocalDate.of(2026, 11, 15);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> service.scheduleBootcamp(
+                        1L,
+                        "Java Developer",
+                        "Java Training",
+                        pastDate,
+                        pastDate.plusDays(30)));
+
+        BootcampService reopenedService = createService();
+
+        assertTrue(reopenedService.findById(1L).isEmpty());
+        assertTrue(reopenedService.getBootcamps().isEmpty());
+    }
+
+}
