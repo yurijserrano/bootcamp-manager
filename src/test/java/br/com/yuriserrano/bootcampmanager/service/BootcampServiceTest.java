@@ -145,4 +145,46 @@ class BootcampServiceTest {
                                 List.of(bootcamp),
                                 injectedService.getBootcamps());
         }
+
+        @Test
+        void shouldAssignGeneratedIdWhenSchedulingBootcamp() {
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+                service.scheduleBootcamp(
+                                20L,
+                                "Existing",
+                                "Existing Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                Bootcamp created = service.scheduleBootcamp(
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                assertEquals(21L, created.getId());
+                assertSame(created, service.findById(21L).orElseThrow());
+        }
+
+        @Test
+        void shouldRejectPastDateBeforeGeneratingId() {
+                LocalDate pastDate = LocalDate.of(2026, 11, 15);
+                LocalDate validDate = LocalDate.of(2026, 12, 1);
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> service.scheduleBootcamp(
+                                                "Java Developer",
+                                                "Java Training",
+                                                pastDate,
+                                                pastDate.plusDays(30)));
+
+                Bootcamp created = service.scheduleBootcamp(
+                                "Java Developer",
+                                "Java Training",
+                                validDate,
+                                validDate.plusDays(30));
+
+                assertEquals(1L, created.getId());
+        }
 }

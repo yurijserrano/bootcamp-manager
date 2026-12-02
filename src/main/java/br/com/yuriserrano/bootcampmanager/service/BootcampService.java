@@ -82,6 +82,35 @@ public class BootcampService {
     }
 
     /**
+     * Schedules a bootcamp with an automatically assigned identifier.
+     *
+     * @param name        the bootcamp name
+     * @param description the bootcamp description
+     * @param startDate   the start date
+     * @param endDate     the end date
+     * @return the registered bootcamp with its assigned ID
+     * @throws IllegalArgumentException if the bootcamp data is invalid
+     *                                  or the start date is in the past
+     */
+    public Bootcamp scheduleBootcamp(
+            String name,
+            String description,
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        Bootcamp.validateDetails(
+                name, description, startDate, endDate);
+
+        if (startDate.isBefore(LocalDate.now(clock))) {
+            throw new IllegalArgumentException(
+                    "Bootcamp start date cannot be in the past");
+        }
+
+        return repository.create(
+                name, description, startDate, endDate);
+    }
+
+    /**
      * Finds a registered bootcamp by its identifier.
      *
      * @param bootcampId the bootcamp identifier
