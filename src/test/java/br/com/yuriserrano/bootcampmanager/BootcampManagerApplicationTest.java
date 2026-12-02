@@ -10,13 +10,18 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.ResultSet;
+import java.util.Optional;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.sql.Statement;
 import java.util.List;
-import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
+import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
+import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 
@@ -27,6 +32,14 @@ class BootcampManagerApplicationTest {
 
         @TempDir
         Path tempDir;
+
+        private static final Clock FIXED_CLOCK = Clock.fixed(
+                        Instant.parse("2026-11-16T15:00:00Z"),
+                        ZoneId.of("America/Sao_Paulo"));
+
+        private final BootcampService bootcampService = new BootcampService(
+                        FIXED_CLOCK,
+                        new InMemoryBootcampRepository());
 
         @Test
         void shouldStartCliAndExitUsingInjectedStreams() {
@@ -53,7 +66,8 @@ class BootcampManagerApplicationTest {
                                 new StringReader("0\n"),
                                 output,
                                 lookup,
-                                registration);
+                                registration,
+                                bootcampService);
 
                 String result = output.toString();
 

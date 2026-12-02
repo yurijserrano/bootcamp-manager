@@ -8,12 +8,17 @@ import java.io.Writer;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.util.Objects;
+import java.time.Clock;
 
 import br.com.yuriserrano.bootcampmanager.cli.BootcampCli;
+import br.com.yuriserrano.bootcampmanager.repository.BootcampRepository;
+import br.com.yuriserrano.bootcampmanager.repository.SqliteBootcampRepository;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
+import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.SqliteDeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.SqliteDeveloperRegistration;
+import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
@@ -94,7 +99,20 @@ public final class BootcampManagerApplication {
 
         DeveloperRegistration developerRegistration = new SqliteDeveloperRegistration(developerDao);
 
-        run(input, output, developerLookup, developerRegistration);
+        SqliteBootcampDao bootcampDao = new SqliteBootcampDao(factory);
+
+        BootcampRepository bootcampRepository = new SqliteBootcampRepository(bootcampDao);
+
+        BootcampService bootcampService = new BootcampService(
+                Clock.systemDefaultZone(),
+                bootcampRepository);
+
+        run(
+                input,
+                output,
+                developerLookup,
+                developerRegistration,
+                bootcampService);
         return 0;
 
     }
@@ -106,18 +124,21 @@ public final class BootcampManagerApplication {
      * @param output                the output destination
      * @param developerLookup       the developer lookup service
      * @param developerRegistration the developer registration service
+     * @param bootcampService       the bootcamp service
      */
     static void run(
             Reader input,
             Writer output,
             DeveloperLookup developerLookup,
-            DeveloperRegistration developerRegistration) {
+            DeveloperRegistration developerRegistration,
+            BootcampService bootcampService) {
 
         BootcampCli cli = new BootcampCli(
                 input,
                 output,
                 developerLookup,
-                developerRegistration);
+                developerRegistration,
+                bootcampService);
 
         cli.run();
     }

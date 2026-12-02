@@ -6,6 +6,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
 import java.util.Optional;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -13,10 +16,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
+import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
+import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 
 class BootcampCliRegistrationTest {
+
+    private static final Clock FIXED_CLOCK = Clock.fixed(
+            Instant.parse("2026-11-16T15:00:00Z"),
+            ZoneId.of("America/Sao_Paulo"));
+
+    private final BootcampService bootcampService = new BootcampService(
+            FIXED_CLOCK,
+            new InMemoryBootcampRepository());
 
     @Test
     void shouldRegisterAndDisplayGeneratedId() {
@@ -137,7 +150,7 @@ class BootcampCliRegistrationTest {
         };
     }
 
-    private static BootcampCli createCli(
+    private BootcampCli createCli(
             String input,
             StringWriter output,
             DeveloperRegistration registration) {
@@ -159,6 +172,7 @@ class BootcampCliRegistrationTest {
                 new StringReader(input),
                 output,
                 lookup,
-                registration);
+                registration,
+                bootcampService);
     }
 }

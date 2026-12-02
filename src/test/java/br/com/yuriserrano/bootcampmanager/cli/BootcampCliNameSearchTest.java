@@ -6,15 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringReader;
 import java.io.StringWriter;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.util.function.Function;
 import java.util.List;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
-import java.util.function.Function;
 
 import org.junit.jupiter.api.Test;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
+import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
+import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 
@@ -23,6 +28,14 @@ class BootcampCliNameSearchTest {
     private static final DeveloperRegistration UNUSED_REGISTRATION = (name, email) -> {
         throw new AssertionError("Unexpected developer registration");
     };
+
+    private static final Clock FIXED_CLOCK = Clock.fixed(
+            Instant.parse("2026-11-16T15:00:00Z"),
+            ZoneId.of("America/Sao_Paulo"));
+
+    private final BootcampService bootcampService = new BootcampService(
+            FIXED_CLOCK,
+            new InMemoryBootcampRepository());
 
     @Test
     void shouldDisplayMultipleDevelopersInSearchOrder() {
@@ -42,7 +55,7 @@ class BootcampCliNameSearchTest {
                 new StringReader("2\n  JÓ  \n0\n"),
                 output,
                 lookup,
-                UNUSED_REGISTRATION);
+                UNUSED_REGISTRATION, bootcampService);
 
         cli.run();
 
@@ -76,7 +89,7 @@ class BootcampCliNameSearchTest {
                 new StringReader("2\njo\n0\n"),
                 output,
                 lookup,
-                UNUSED_REGISTRATION).run();
+                UNUSED_REGISTRATION, bootcampService).run();
 
         assertTrue(output.toString().contains("1 developer found."));
         assertTrue(output.toString().contains("ID:     1"));
@@ -90,7 +103,7 @@ class BootcampCliNameSearchTest {
                 new StringReader("2\nxyz\n0\n"),
                 output,
                 nameLookup(name -> List.of()),
-                UNUSED_REGISTRATION).run();
+                UNUSED_REGISTRATION, bootcampService).run();
 
         assertTrue(output.toString().contains("No developers found."));
     }
@@ -109,7 +122,7 @@ class BootcampCliNameSearchTest {
                 new StringReader("2\n   \n0\n"),
                 output,
                 lookup,
-                UNUSED_REGISTRATION).run();
+                UNUSED_REGISTRATION, bootcampService).run();
 
         assertEquals(0, calls.get());
         assertTrue(output.toString().contains("Invalid developer name."));
@@ -128,7 +141,7 @@ class BootcampCliNameSearchTest {
                 new StringReader("2\njo\n0\n"),
                 output,
                 lookup,
-                UNUSED_REGISTRATION).run();
+                UNUSED_REGISTRATION, bootcampService).run();
 
         assertTrue(output.toString().contains(
                 "Unable to retrieve developers."));
@@ -147,7 +160,7 @@ class BootcampCliNameSearchTest {
                 nameLookup(name -> {
                     throw new AssertionError("Unexpected name lookup");
                 }),
-                UNUSED_REGISTRATION).run();
+                UNUSED_REGISTRATION, bootcampService).run();
 
         assertTrue(output.toString().contains("Developer name:"));
         assertFalse(output.toString().contains("Goodbye!"));
