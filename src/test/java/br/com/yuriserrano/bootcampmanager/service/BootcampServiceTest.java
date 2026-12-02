@@ -24,7 +24,9 @@ class BootcampServiceTest {
                         Instant.parse("2026-11-16T15:00:00Z"),
                         ZoneId.of("America/Sao_Paulo"));
 
-        private final BootcampService service = new BootcampService(FIXED_CLOCK);
+        private final BootcampService service = new BootcampService(
+                        FIXED_CLOCK,
+                        new InMemoryBootcampRepository());
 
         @Test
         void shouldAllowBootcampStartingToday() {
@@ -64,7 +66,9 @@ class BootcampServiceTest {
         @Test
         void shouldRejectNullClock() {
                 assertThrows(NullPointerException.class,
-                                () -> new BootcampService(null));
+                                () -> new BootcampService(
+                                                null,
+                                                new InMemoryBootcampRepository()));
         }
 
         @Test

@@ -10,7 +10,6 @@ import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.repository.BootcampRepository;
-import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
 
 /**
  * Handles bootcamp scheduling and business rules.
@@ -20,15 +19,6 @@ public class BootcampService {
     private final Clock clock;
     private final BootcampRepository repository;
 
-    /**
-     * Creates a service with in-memory storage.
-     *
-     * @param clock the clock used for date validation
-     * @throws NullPointerException if clock is null
-     */
-    public BootcampService(Clock clock) {
-        this(clock, new InMemoryBootcampRepository());
-    }
 
     /**
      * Creates a service with an externally supplied repository.
