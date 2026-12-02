@@ -1,5 +1,6 @@
 package br.com.yuriserrano.bootcampmanager.repository;
 
+import java.time.LocalDate;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -16,6 +17,7 @@ public final class InMemoryBootcampRepository
         implements BootcampRepository {
 
     private final Map<Long, Bootcamp> bootcamps = new LinkedHashMap<>();
+    private long highestAssignedId;
 
     /**
      * Stores a bootcamp unless its identifier already exists.
@@ -34,6 +36,9 @@ public final class InMemoryBootcampRepository
             throw new IllegalArgumentException(
                     "Bootcamp ID is already registered");
         }
+
+        highestAssignedId = Math.max(
+                highestAssignedId, bootcamp.getId());
     }
 
     /**
@@ -58,5 +63,43 @@ public final class InMemoryBootcampRepository
                 .stream()
                 .sorted(Comparator.comparingLong(Bootcamp::getId))
                 .toList();
+    }
+
+    /**
+     * Creates a bootcamp with the next available positive ID.
+     *
+     * @param name        the bootcamp name
+     * @param description the bootcamp description
+     * @param startDate   the start date
+     * @param endDate     the end date
+     * @return the newly registered bootcamp
+     * @throws IllegalArgumentException if the details are invalid
+     * @throws IllegalStateException    if no larger positive ID is available
+     */
+    @Override
+    public Bootcamp create(
+            String name,
+            String description,
+            LocalDate startDate,
+            LocalDate endDate) {
+
+        Bootcamp.validateDetails(
+                name, description, startDate, endDate);
+
+        if (highestAssignedId == Long.MAX_VALUE) {
+            throw new IllegalStateException(
+                    "Cannot generate another bootcamp ID");
+        }
+
+        Bootcamp bootcamp = new Bootcamp(
+                highestAssignedId + 1,
+                name,
+                description,
+                startDate,
+                endDate);
+
+        insert(bootcamp);
+
+        return bootcamp;
     }
 }

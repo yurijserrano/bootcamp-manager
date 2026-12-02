@@ -1,5 +1,6 @@
 package br.com.yuriserrano.bootcampmanager.repository;
 
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 
@@ -32,4 +33,20 @@ public interface BootcampRepository {
      * @return the registered bootcamps ordered by ID
      */
     List<Bootcamp> findAll();
+
+    /**
+     * Creates and stores a bootcamp with an automatically assigned ID.
+     *
+     * @param name        the bootcamp name
+     * @param description the bootcamp description
+     * @param startDate   the start date
+     * @param endDate     the end date
+     * @return the stored bootcamp with its assigned ID
+     * @throws IllegalArgumentException if the bootcamp details are invalid
+     */
+    Bootcamp create(
+            String name,
+            String description,
+            LocalDate startDate,
+            LocalDate endDate);
 }
