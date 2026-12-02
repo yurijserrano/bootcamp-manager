@@ -3,12 +3,15 @@ package br.com.yuriserrano.bootcampmanager.cli;
 import java.io.PrintWriter;
 import java.io.Reader;
 import java.io.Writer;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Scanner;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
+import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
@@ -67,6 +70,7 @@ public final class BootcampCli {
             output.println("1 - Find developer by ID");
             output.println("2 - Find developers by name");
             output.println("3 - Register developer");
+            output.println("4 - Schedule bootcamp");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -82,21 +86,31 @@ public final class BootcampCli {
                     output.println("Goodbye!");
                     return;
                 }
+
                 case "1" -> {
                     if (!findDeveloperById()) {
                         return;
                     }
                 }
+
                 case "2" -> {
                     if (!findDevelopersByName()) {
                         return;
                     }
                 }
+
                 case "3" -> {
                     if (!registerDeveloper()) {
                         return;
                     }
                 }
+
+                case "4" -> {
+                    if (!scheduleBootcamp()) {
+                        return;
+                    }
+                }
+
                 default -> output.println("Invalid option.");
             }
         }
@@ -249,6 +263,92 @@ public final class BootcampCli {
     }
 
     /**
+     * Performs interactive bootcamp scheduling.
+     *
+     * @return false if the input stream has ended
+     */
+    private boolean scheduleBootcamp() {
+        output.print("Bootcamp name: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String name = input.nextLine().strip();
+
+        if (name.isBlank()) {
+            output.println("Invalid bootcamp name.");
+            return true;
+        }
+
+        output.print("Bootcamp description: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String description = input.nextLine().strip();
+
+        if (description.isBlank()) {
+            output.println("Invalid bootcamp description.");
+            return true;
+        }
+
+        output.print("Start date (yyyy-MM-dd): ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        LocalDate startDate;
+
+        try {
+            startDate = LocalDate.parse(input.nextLine().strip());
+        } catch (DateTimeParseException exception) {
+            output.println("Invalid start date.");
+            return true;
+        }
+
+        output.print("End date (yyyy-MM-dd): ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        LocalDate endDate;
+
+        try {
+            endDate = LocalDate.parse(input.nextLine().strip());
+        } catch (DateTimeParseException exception) {
+            output.println("Invalid end date.");
+            return true;
+        }
+
+        try {
+            Bootcamp bootcamp = bootcampService.scheduleBootcamp(
+                    name,
+                    description,
+                    startDate,
+                    endDate);
+
+            output.println();
+            output.println("Bootcamp scheduled successfully.");
+            printBootcamp(bootcamp);
+
+        } catch (IllegalArgumentException exception) {
+            output.println("Invalid bootcamp data.");
+        } catch (IllegalStateException exception) {
+            output.println("Unable to schedule bootcamp.");
+        }
+
+        return true;
+    }
+
+    /**
      * Prints a developer using the shared CLI format.
      *
      * @param developer the developer to display
@@ -257,5 +357,18 @@ public final class BootcampCli {
         output.println("  ID:     " + developer.getId());
         output.println("  Name:   " + developer.getName());
         output.println("  Email:  " + developer.getEmail());
+    }
+
+    /**
+     * Prints a bootcamp using the shared CLI format.
+     *
+     * @param bootcamp the bootcamp to display
+     */
+    private void printBootcamp(Bootcamp bootcamp) {
+        output.println("  ID:          " + bootcamp.getId());
+        output.println("  Name:        " + bootcamp.getName());
+        output.println("  Description: " + bootcamp.getDescription());
+        output.println("  Start date:  " + bootcamp.getStartDate());
+        output.println("  End date:    " + bootcamp.getEndDate());
     }
 }
