@@ -89,30 +89,30 @@ class BootcampServiceTest {
         }
 
         @Test
-        void shouldReturnUnmodifiableBootcampSnapshotInRegistrationOrder() {
+        void shouldReturnUnmodifiableBootcampSnapshotInAscendingIdOrder() {
                 LocalDate startDate = LocalDate.of(2026, 12, 1);
 
                 Bootcamp first = service.scheduleBootcamp(
-                                1L, "Java", "Java Training",
+                                20L, "Java", "Java Training",
                                 startDate, startDate.plusDays(30));
 
                 Bootcamp second = service.scheduleBootcamp(
-                                2L, "Python", "Python Training",
+                                3L, "Python", "Python Training",
                                 startDate, startDate.plusDays(30));
 
                 List<Bootcamp> snapshot = service.getBootcamps();
 
                 Bootcamp third = service.scheduleBootcamp(
-                                3L, "Kotlin", "Kotlin Training",
+                                10L, "Kotlin", "Kotlin Training",
                                 startDate, startDate.plusDays(30));
 
-                assertEquals(List.of(first, second), snapshot);
+                assertEquals(List.of(second, first), snapshot);
 
                 assertThrows(UnsupportedOperationException.class,
                                 () -> snapshot.add(third));
 
                 assertEquals(
-                                List.of(first, second, third),
+                                List.of(second, third, first),
                                 service.getBootcamps());
         }
 

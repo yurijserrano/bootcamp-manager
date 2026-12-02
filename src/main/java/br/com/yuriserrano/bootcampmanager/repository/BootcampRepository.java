@@ -26,9 +26,10 @@ public interface BootcampRepository {
     Optional<Bootcamp> findById(long id);
 
     /**
-     * Returns a snapshot of stored bootcamps in registration order.
+     * Returns an unmodifiable snapshot of stored bootcamps
+     * ordered by ascending ID.
      *
-     * @return the registered bootcamps
+     * @return the registered bootcamps ordered by ID
      */
     List<Bootcamp> findAll();
 }

@@ -93,7 +93,7 @@ public class BootcampService {
 
     /**
      * Returns an unmodifiable snapshot of registered bootcamps
-     * in registration order.
+     * in ascending ID order.
      *
      * @return the registered bootcamps
      */

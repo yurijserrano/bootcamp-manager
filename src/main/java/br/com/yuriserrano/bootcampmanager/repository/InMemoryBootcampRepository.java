@@ -1,5 +1,6 @@
 package br.com.yuriserrano.bootcampmanager.repository;
 
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -9,19 +10,18 @@ import java.util.Optional;
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 
 /**
- * Stores bootcamps in memory while preserving insertion order.
+ * Stores bootcamps in memory and lists them in ascending ID order.
  */
 public final class InMemoryBootcampRepository
         implements BootcampRepository {
 
-    private final Map<Long, Bootcamp> bootcamps =
-            new LinkedHashMap<>();
+    private final Map<Long, Bootcamp> bootcamps = new LinkedHashMap<>();
 
     /**
      * Stores a bootcamp unless its identifier already exists.
      *
      * @param bootcamp the bootcamp to store
-     * @throws NullPointerException if bootcamp is null
+     * @throws NullPointerException     if bootcamp is null
      * @throws IllegalArgumentException if the ID is already registered
      */
     @Override
@@ -48,12 +48,15 @@ public final class InMemoryBootcampRepository
     }
 
     /**
-     * Returns an unmodifiable snapshot in insertion order.
+     * Returns an unmodifiable snapshot ordered by ascending ID.
      *
-     * @return the stored bootcamps
+     * @return the stored bootcamps ordered by ID
      */
     @Override
     public List<Bootcamp> findAll() {
-        return List.copyOf(bootcamps.values());
+        return bootcamps.values()
+                .stream()
+                .sorted(Comparator.comparingLong(Bootcamp::getId))
+                .toList();
     }
 }
