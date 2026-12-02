@@ -211,4 +211,21 @@ class SqliteBootcampRepositoryTest {
                 assertEquals(1L, valid.getId());
         }
 
+        @Test
+        void shouldWrapGeneratedCreationSqlFailures() {
+
+                // The database schema has not been migrated.
+                SqliteBootcampRepository repository = createRepository();
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.create(
+                                                "Java Bootcamp",
+                                                "Java Training",
+                                                START_DATE,
+                                                END_DATE));
+
+                assertInstanceOf(SQLException.class, exception.getCause());
+        }
+
 }

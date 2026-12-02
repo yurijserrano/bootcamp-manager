@@ -171,4 +171,36 @@ class SqliteBootcampServiceTest {
                 assertEquals(1L, created.getId());
         }
 
+        @Test
+        void shouldRejectInvalidDetailsWithoutConsumingGeneratedId()
+                        throws Exception {
+
+                new SqliteSchemaMigrator(createFactory()).migrate();
+
+                BootcampService service = createService();
+
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+                LocalDate endDate = startDate.plusDays(30);
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> service.scheduleBootcamp(
+                                                "   ",
+                                                "Java Training",
+                                                startDate,
+                                                endDate));
+
+                assertTrue(createService().getBootcamps().isEmpty());
+
+                Bootcamp valid = createService().scheduleBootcamp(
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                endDate);
+
+                assertEquals(1L, valid.getId());
+                assertEquals(
+                                "Java Developer",
+                                createService().findById(1L).orElseThrow().getName());
+        }
+
 }
