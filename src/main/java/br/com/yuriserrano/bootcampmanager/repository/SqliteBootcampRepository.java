@@ -6,6 +6,9 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
+
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
 
@@ -28,21 +31,26 @@ public final class SqliteBootcampRepository implements BootcampRepository {
 
     @Override
     public void insert(Bootcamp bootcamp) {
-        Objects.requireNonNull(bootcamp, "Bootcamp cannot be null");
+        Objects.requireNonNull(
+                bootcamp, "Bootcamp cannot be null");
 
         try {
-            if (dao.findById(bootcamp.getId()).isPresent()) {
-                throw new IllegalArgumentException(
-                        "Bootcamp ID is already registered");
-            }
-
             dao.insert(bootcamp);
 
         } catch (SQLException exception) {
-            throw new IllegalStateException(
-                    "Failed to persist bootcamp", exception);
-        }
+            if (exception instanceof SQLiteException sqliteException
+                    && (sqliteException.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_PRIMARYKEY
+                            || sqliteException.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_ROWID)) {
 
+                throw new IllegalArgumentException(
+                        "Bootcamp ID is already registered",
+                        exception);
+            }
+
+            throw new IllegalStateException(
+                    "Failed to persist bootcamp",
+                    exception);
+        }
     }
 
     @Override

@@ -12,6 +12,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.sqlite.SQLiteException;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Course;
@@ -128,10 +129,18 @@ class SqliteBootcampRepositoryTest {
                                 3L, "Java", "Java Training",
                                 START_DATE, END_DATE));
 
-                assertThrows(IllegalArgumentException.class,
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
                                 () -> repository.insert(new Bootcamp(
-                                                3L, "Python", "Python Training",
-                                                START_DATE, END_DATE)));
+                                                3L,
+                                                "Python",
+                                                "Python Training",
+                                                START_DATE,
+                                                END_DATE)));
+
+                assertInstanceOf(
+                                SQLiteException.class,
+                                exception.getCause());
 
                 assertEquals(1, repository.findAll().size());
                 assertEquals(
@@ -226,6 +235,28 @@ class SqliteBootcampRepositoryTest {
                                                 END_DATE));
 
                 assertInstanceOf(SQLException.class, exception.getCause());
+        }
+
+        @Test
+        void shouldWrapInsertSqlFailures() {
+
+                // The database schema has not been migrated.
+                SqliteBootcampRepository repository = createRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                3L,
+                                "Java",
+                                "Java Training",
+                                START_DATE,
+                                END_DATE);
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.insert(bootcamp));
+
+                assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
         }
 
 }
