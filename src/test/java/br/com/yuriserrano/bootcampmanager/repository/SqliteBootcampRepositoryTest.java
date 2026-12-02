@@ -1,0 +1,154 @@
+package br.com.yuriserrano.bootcampmanager.repository;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.sql.SQLException;
+import java.time.LocalDate;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
+import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
+
+class SqliteBootcampRepositoryTest {
+
+    private static final LocalDate START_DATE = LocalDate.of(2027, 1, 10);
+
+    private static final LocalDate END_DATE = LocalDate.of(2027, 2, 10);
+
+    @TempDir
+    Path tempDir;
+
+    private SqliteConnectionFactory createFactory() {
+        return new SqliteConnectionFactory(
+                tempDir.resolve("bootcamp-repository-test.db"));
+    }
+
+    private SqliteBootcampRepository createRepository() {
+        return new SqliteBootcampRepository(
+                new SqliteBootcampDao(createFactory()));
+    }
+
+    private SqliteBootcampRepository createMigratedRepository()
+            throws Exception {
+
+        SqliteConnectionFactory factory = createFactory();
+        new SqliteSchemaMigrator(factory).migrate();
+
+        return new SqliteBootcampRepository(
+                new SqliteBootcampDao(factory));
+    }
+
+    @Test
+    void shouldRejectNullDao() {
+        assertThrows(NullPointerException.class,
+                () -> new SqliteBootcampRepository(null));
+    }
+
+    @Test
+    void shouldRejectNullBootcamp() throws Exception {
+        SqliteBootcampRepository repository = createMigratedRepository();
+
+        assertThrows(NullPointerException.class,
+                () -> repository.insert(null));
+    }
+
+    @Test
+    void shouldPersistBootcampAcrossRepositoryInstances()
+            throws Exception {
+
+        SqliteBootcampRepository repository = createMigratedRepository();
+
+        Bootcamp bootcamp = new Bootcamp(
+                20L, "Java Developer", "Java Training",
+                START_DATE, END_DATE);
+
+        bootcamp.addContent(new Course(
+                10L, "Java Basics", "Introduction", 8));
+
+        bootcamp.lockContents();
+        repository.insert(bootcamp);
+
+        SqliteBootcampRepository reopened = createRepository();
+
+        Bootcamp restored = reopened.findById(20L).orElseThrow();
+
+        assertEquals(20L, restored.getId());
+        assertEquals("Java Developer", restored.getName());
+        assertEquals(1, restored.getContents().size());
+
+        Course course = assertInstanceOf(
+                Course.class, restored.getContents().get(0));
+
+        assertEquals(8, course.getDurationHours());
+        assertTrue(restored.isContentsLocked());
+
+        assertTrue(reopened.findById(999L).isEmpty());
+    }
+
+    @Test
+    void shouldListBootcampsInAscendingIdOrder()
+            throws Exception {
+
+        SqliteBootcampRepository repository = createMigratedRepository();
+
+        repository.insert(new Bootcamp(
+                20L, "Spring Boot", "Backend Training",
+                START_DATE, END_DATE));
+
+        repository.insert(new Bootcamp(
+                3L, "Java", "Java Training",
+                START_DATE, END_DATE));
+
+        List<Bootcamp> bootcamps = createRepository().findAll();
+
+        assertEquals(
+                List.of(3L, 20L),
+                bootcamps.stream().map(Bootcamp::getId).toList());
+
+        assertThrows(UnsupportedOperationException.class,
+                () -> bootcamps.clear());
+    }
+
+    @Test
+    void shouldRejectDuplicateBootcampId() throws Exception {
+
+        SqliteBootcampRepository repository = createMigratedRepository();
+
+        repository.insert(new Bootcamp(
+                3L, "Java", "Java Training",
+                START_DATE, END_DATE));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> repository.insert(new Bootcamp(
+                        3L, "Python", "Python Training",
+                        START_DATE, END_DATE)));
+
+        assertEquals(1, repository.findAll().size());
+        assertEquals(
+                "Java",
+                repository.findById(3L).orElseThrow().getName());
+    }
+
+    @Test
+    void shouldWrapSqlFailures() {
+
+        // The database schema has not been migrated.
+        SqliteBootcampRepository repository = createRepository();
+
+        IllegalStateException exception = assertThrows(
+                IllegalStateException.class,
+                repository::findAll);
+
+        assertInstanceOf(SQLException.class, exception.getCause());
+    }
+}
