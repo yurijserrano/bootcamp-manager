@@ -13,14 +13,18 @@ import java.sql.ResultSet;
 import java.util.Optional;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.sql.Statement;
 import java.util.List;
 
+import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
+import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
+import br.com.yuriserrano.bootcampmanager.repository.SqliteBootcampRepository;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
@@ -363,6 +367,196 @@ class BootcampManagerApplicationTest {
 
                 assertEquals("Ruth Santos",
                                 dao.findById(3L).orElseThrow().getName());
+        }
+
+        @Test
+        void shouldScheduleAndListBootcampThroughCli() {
+                Path databasePath = tempDir.resolve("bootcamp-scheduling-cli.db");
+
+                LocalDate startDate = LocalDate.now().plusDays(30);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                "5\n"
+                                                                + "4\nJava Developer\nJava Training\n"
+                                                                + startDate + "\n"
+                                                                + endDate + "\n"
+                                                                + "5\n"
+                                                                + "0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("No bootcamps found."));
+                assertTrue(result.contains("Bootcamp scheduled successfully."));
+                assertTrue(result.contains("1 bootcamp found."));
+                assertTrue(result.contains("Goodbye!"));
+
+                int emptyPosition = result.indexOf("No bootcamps found.");
+                int scheduledPosition = result.indexOf("Bootcamp scheduled successfully.");
+                int listedPosition = result.indexOf("1 bootcamp found.");
+
+                assertTrue(emptyPosition < scheduledPosition);
+                assertTrue(scheduledPosition < listedPosition);
+
+                String listing = result.substring(listedPosition);
+
+                assertTrue(listing.contains("Bootcamp #1"));
+                assertTrue(listing.contains("ID:          1"));
+                assertTrue(listing.contains("Name:        Java Developer"));
+                assertTrue(listing.contains("Description: Java Training"));
+                assertTrue(listing.contains("Start date:  " + startDate));
+                assertTrue(listing.contains("End date:    " + endDate));
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(
+                                                new SqliteConnectionFactory(databasePath)));
+
+                assertEquals(1, repository.findAll().size());
+
+                Bootcamp persisted = repository.findById(1L).orElseThrow();
+
+                assertEquals("Java Developer", persisted.getName());
+                assertEquals("Java Training", persisted.getDescription());
+                assertEquals(startDate, persisted.getStartDate());
+                assertEquals(endDate, persisted.getEndDate());
+        }
+
+        @Test
+        void shouldPreserveBootcampsAcrossApplicationRestarts() {
+                Path databasePath = tempDir.resolve("persistent-bootcamps-cli.db");
+
+                LocalDate startDate = LocalDate.now().plusDays(30);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                // First application execution: schedule two bootcamps.
+                StringWriter firstOutput = new StringWriter();
+                StringWriter firstErrors = new StringWriter();
+
+                int firstExitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                "4\nJava Developer\nJava Training\n"
+                                                                + startDate + "\n"
+                                                                + endDate + "\n"
+                                                                + "4\nSpring Boot\nBackend Training\n"
+                                                                + startDate + "\n"
+                                                                + endDate + "\n"
+                                                                + "0\n"),
+                                firstOutput,
+                                firstErrors);
+
+                assertEquals(0, firstExitCode);
+                assertTrue(firstErrors.toString().isEmpty());
+
+                String firstResult = firstOutput.toString();
+
+                assertTrue(firstResult.contains("Bootcamp scheduled successfully."));
+                assertTrue(firstResult.contains("ID:          1"));
+                assertTrue(firstResult.contains("ID:          2"));
+                assertTrue(firstResult.contains("Goodbye!"));
+
+                // Second execution: list existing bootcamps and schedule another.
+                StringWriter secondOutput = new StringWriter();
+                StringWriter secondErrors = new StringWriter();
+
+                int secondExitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                "5\n"
+                                                                + "4\nJava Advanced\nAdvanced Java Training\n"
+                                                                + startDate + "\n"
+                                                                + endDate + "\n"
+                                                                + "5\n"
+                                                                + "0\n"),
+                                secondOutput,
+                                secondErrors);
+
+                assertEquals(0, secondExitCode);
+                assertTrue(secondErrors.toString().isEmpty());
+
+                String secondResult = secondOutput.toString();
+
+                assertTrue(secondResult.contains("2 bootcamps found."));
+                assertTrue(secondResult.contains("Bootcamp scheduled successfully."));
+                assertTrue(secondResult.contains("3 bootcamps found."));
+                assertTrue(secondResult.contains("Goodbye!"));
+
+                int initialListingPosition = secondResult.indexOf("2 bootcamps found.");
+
+                int scheduledPosition = secondResult.indexOf("Bootcamp scheduled successfully.");
+
+                int finalListingPosition = secondResult.indexOf("3 bootcamps found.");
+
+                assertTrue(initialListingPosition < scheduledPosition);
+                assertTrue(scheduledPosition < finalListingPosition);
+
+                String initialListing = secondResult.substring(
+                                initialListingPosition,
+                                scheduledPosition);
+
+                assertTrue(initialListing.contains("ID:          1"));
+                assertTrue(initialListing.contains("Name:        Java Developer"));
+                assertTrue(initialListing.contains("ID:          2"));
+                assertTrue(initialListing.contains("Name:        Spring Boot"));
+
+                assertFalse(initialListing.contains("Name:        Java Advanced"));
+
+                String finalListing = secondResult.substring(finalListingPosition);
+
+                assertTrue(finalListing.contains("ID:          1"));
+                assertTrue(finalListing.contains("ID:          2"));
+                assertTrue(finalListing.contains("ID:          3"));
+
+                assertTrue(finalListing.contains("Name:        Java Developer"));
+                assertTrue(finalListing.contains("Name:        Spring Boot"));
+                assertTrue(finalListing.contains("Name:        Java Advanced"));
+
+                assertTrue(
+                                finalListing.indexOf("ID:          1") < finalListing.indexOf("ID:          2"));
+
+                assertTrue(
+                                finalListing.indexOf("ID:          2") < finalListing.indexOf("ID:          3"));
+
+                // Verify all three bootcamps remain persisted.
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(
+                                                new SqliteConnectionFactory(databasePath)));
+
+                List<Bootcamp> persisted = repository.findAll();
+
+                assertEquals(
+                                List.of(1L, 2L, 3L),
+                                persisted.stream()
+                                                .map(Bootcamp::getId)
+                                                .toList());
+
+                assertEquals(
+                                List.of("Java Developer", "Spring Boot", "Java Advanced"),
+                                persisted.stream()
+                                                .map(Bootcamp::getName)
+                                                .toList());
+
+                assertEquals(
+                                List.of("Java Training", "Backend Training",
+                                                "Advanced Java Training"),
+                                persisted.stream()
+                                                .map(Bootcamp::getDescription)
+                                                .toList());
+
+                for (Bootcamp bootcamp : persisted) {
+                        assertEquals(startDate, bootcamp.getStartDate());
+                        assertEquals(endDate, bootcamp.getEndDate());
+                }
         }
 
 }
