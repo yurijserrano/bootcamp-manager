@@ -71,6 +71,7 @@ public final class BootcampCli {
             output.println("2 - Find developers by name");
             output.println("3 - Register developer");
             output.println("4 - Schedule bootcamp");
+            output.println("5 - List bootcamps");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -110,6 +111,8 @@ public final class BootcampCli {
                         return;
                     }
                 }
+
+                case "5" -> listBootcamps();
 
                 default -> output.println("Invalid option.");
             }
@@ -346,6 +349,35 @@ public final class BootcampCli {
         }
 
         return true;
+    }
+
+    /**
+     * Lists all registered bootcamps in ascending ID order.
+     */
+    private void listBootcamps() {
+        try {
+            List<Bootcamp> bootcamps = bootcampService.getBootcamps();
+
+            if (bootcamps.isEmpty()) {
+                output.println("No bootcamps found.");
+                return;
+            }
+
+            int count = bootcamps.size();
+
+            output.println(count + (count == 1
+                    ? " bootcamp found."
+                    : " bootcamps found."));
+
+            for (int i = 0; i < count; i++) {
+                output.println();
+                output.println("Bootcamp #" + (i + 1));
+                printBootcamp(bootcamps.get(i));
+            }
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to retrieve bootcamps.");
+        }
     }
 
     /**
