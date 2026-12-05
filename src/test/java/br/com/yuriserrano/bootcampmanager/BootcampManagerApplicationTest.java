@@ -559,4 +559,89 @@ class BootcampManagerApplicationTest {
                 }
         }
 
+        @Test
+        void shouldFindBootcampFromInitializedDatabase() {
+                Path databasePath = tempDir.resolve("bootcamp-lookup.db");
+
+                LocalDate startDate = LocalDate.of(2027, 1, 3);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                repository.insert(new Bootcamp(
+                                7L,
+                                "Spring Boot",
+                                "Backend Training",
+                                startDate,
+                                endDate));
+
+                repository.insert(new Bootcamp(
+                                42L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                endDate));
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("6\n42\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("Bootcamp ID:"));
+                assertTrue(result.contains("Bootcamp found."));
+                assertTrue(result.contains("ID:          42"));
+                assertTrue(result.contains("Name:        Java Developer"));
+                assertTrue(result.contains("Description: Java Training"));
+                assertTrue(result.contains("Start date:  " + startDate));
+                assertTrue(result.contains("End date:    " + endDate));
+
+                assertFalse(result.contains("Name:        Spring Boot"));
+                assertFalse(result.contains("Bootcamp not found."));
+                assertFalse(result.contains("Unable to retrieve bootcamp."));
+
+                assertTrue(result.contains("Goodbye!"));
+        }
+
+        @Test
+        void shouldReportMissingBootcampFromInitializedDatabase() {
+                Path databasePath = tempDir.resolve("missing-bootcamp.db");
+
+                BootcampManagerApplication.initializeDatabase(databasePath);
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("6\n999\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("Bootcamp ID:"));
+                assertTrue(result.contains("Bootcamp not found."));
+
+                assertFalse(result.contains("Bootcamp found."));
+                assertFalse(result.contains("Invalid bootcamp ID."));
+                assertFalse(result.contains("Unable to retrieve bootcamp."));
+
+                assertTrue(result.contains("Goodbye!"));
+        }
+
 }
