@@ -10,6 +10,9 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Content;
+import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 
 class InMemoryBootcampRepositoryTest {
 
@@ -94,6 +97,194 @@ class InMemoryBootcampRepositoryTest {
                                                 END_DATE));
 
                 assertEquals(1, repository.findAll().size());
+        }
+
+        @Test
+        void shouldAppendCoursesWithIndependentIdsPerBootcamp() {
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                repository.insert(new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE));
+
+                repository.insert(new Bootcamp(
+                                2L, "Spring Boot", "Backend Training",
+                                START_DATE, END_DATE));
+
+                Course first = repository.addCourse(
+                                1L, " Java Basics ", " Introduction ", 8);
+
+                Course second = repository.addCourse(
+                                1L, "Java OOP", "OOP Training", 12);
+
+                Course third = repository.addCourse(
+                                2L, "Spring Basics", "Introduction", 10);
+
+                assertEquals(1L, first.getId());
+                assertEquals(2L, second.getId());
+                assertEquals(1L, third.getId());
+
+                assertEquals("Java Basics", first.getTitle());
+                assertEquals("Introduction", first.getDescription());
+                assertEquals(8, first.getDurationHours());
+                assertEquals(80, first.calculateXp());
+
+                assertEquals(
+                                List.of(1L, 2L),
+                                repository.findById(1L).orElseThrow()
+                                                .getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(
+                                List.of("Java Basics", "Java OOP"),
+                                repository.findById(1L).orElseThrow()
+                                                .getContents().stream()
+                                                .map(Content::getTitle)
+                                                .toList());
+
+                assertEquals(
+                                List.of("Spring Basics"),
+                                repository.findById(2L).orElseThrow()
+                                                .getContents().stream()
+                                                .map(Content::getTitle)
+                                                .toList());
+        }
+
+        @Test
+        void shouldAppendCourseAfterHighestExistingContentId() {
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE);
+
+                bootcamp.addContent(new Mentorship(
+                                30L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                START_DATE.plusDays(10)));
+
+                bootcamp.addContent(new Course(
+                                10L, "Java Basics", "Introduction", 8));
+
+                repository.insert(bootcamp);
+
+                Course added = repository.addCourse(
+                                1L, "Java OOP", "OOP Training", 12);
+
+                assertEquals(31L, added.getId());
+
+                assertEquals(
+                                List.of(30L, 10L, 31L),
+                                repository.findById(1L).orElseThrow()
+                                                .getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+        }
+
+        @Test
+        void shouldRejectInvalidCourseAdditionWithoutConsumingId() {
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                repository.insert(new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addCourse(
+                                                0L, "Java Basics", "Introduction", 8));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addCourse(
+                                                999L, "Java Basics", "Introduction", 8));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addCourse(
+                                                1L, " ", "Introduction", 8));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addCourse(
+                                                1L, "Java Basics", "Introduction", 0));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addCourse(
+                                                1L, "Java Basics", "Introduction", 214_748_365));
+
+                assertTrue(
+                                repository.findById(1L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                Course valid = repository.addCourse(
+                                1L, "Java Basics", "Introduction", 8);
+
+                assertEquals(1L, valid.getId());
+        }
+
+        @Test
+        void shouldRejectCourseAdditionToLockedCatalog() {
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE);
+
+                bootcamp.addContent(new Course(
+                                1L, "Java Basics", "Introduction", 8));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.addCourse(
+                                                1L, "Java OOP", "OOP Training", 12));
+
+                Bootcamp restored = repository.findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+
+                assertEquals(
+                                List.of(1L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+        }
+
+        @Test
+        void shouldRejectCourseAdditionWhenContentIdsAreExhausted() {
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE);
+
+                bootcamp.addContent(new Course(
+                                Long.MAX_VALUE,
+                                "Java Basics",
+                                "Introduction",
+                                8));
+
+                repository.insert(bootcamp);
+
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.addCourse(
+                                                1L, "Java OOP", "OOP Training", 12));
+
+                assertEquals(
+                                List.of(Long.MAX_VALUE),
+                                repository.findById(1L).orElseThrow()
+                                                .getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
         }
 
 }

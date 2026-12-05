@@ -5,6 +5,7 @@ import java.util.List;
 import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Course;
 
 /**
  * Defines storage operations for bootcamps.
@@ -49,4 +50,29 @@ public interface BootcampRepository {
             String description,
             LocalDate startDate,
             LocalDate endDate);
+
+    /**
+     * Adds a course to an existing bootcamp catalog.
+     *
+     * <p>
+     * The content identifier is generated within the bootcamp,
+     * and the course is appended to the end of the catalog.
+     * </p>
+     *
+     * @param bootcampId    the positive bootcamp identifier
+     * @param title         the course title
+     * @param description   the course description
+     * @param durationHours the course duration in hours
+     * @return the stored course with its assigned ID
+     * @throws IllegalArgumentException if the bootcamp does not exist
+     *                                  or the supplied arguments are invalid
+     * @throws IllegalStateException    if the catalog is locked,
+     *                                  content coordinates are exhausted,
+     *                                  or persistence fails
+     */
+    Course addCourse(
+            long bootcampId,
+            String title,
+            String description,
+            int durationHours);
 }

@@ -15,6 +15,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.sqlite.SQLiteException;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Content;
 import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
@@ -259,4 +260,140 @@ class SqliteBootcampRepositoryTest {
                                 exception.getCause());
         }
 
+        @Test
+        void shouldPersistAddedCoursesAcrossRepositoryInstances()
+                        throws Exception {
+
+                BootcampRepository repository = createMigratedRepository();
+
+                repository.insert(new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE));
+
+                Course first = repository.addCourse(
+                                1L, " Java Basics ", " Introduction ", 8);
+
+                BootcampRepository reopened = createRepository();
+
+                Course second = reopened.addCourse(
+                                1L, "Java OOP", "OOP Training", 12);
+
+                assertEquals(1L, first.getId());
+                assertEquals(2L, second.getId());
+
+                Bootcamp restored = createRepository()
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L, 2L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                Course restoredFirst = assertInstanceOf(
+                                Course.class, restored.getContents().get(0));
+
+                Course restoredSecond = assertInstanceOf(
+                                Course.class, restored.getContents().get(1));
+
+                assertEquals("Java Basics", restoredFirst.getTitle());
+                assertEquals("Introduction", restoredFirst.getDescription());
+                assertEquals(8, restoredFirst.getDurationHours());
+                assertEquals(80, restoredFirst.calculateXp());
+
+                assertEquals("Java OOP", restoredSecond.getTitle());
+                assertEquals("OOP Training", restoredSecond.getDescription());
+                assertEquals(12, restoredSecond.getDurationHours());
+                assertEquals(120, restoredSecond.calculateXp());
+        }
+
+        @Test
+        void shouldPreserveInvalidCourseAdditionExceptions()
+                        throws Exception {
+
+                BootcampRepository repository = createMigratedRepository();
+
+                repository.insert(new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addCourse(
+                                                999L, "Java Basics", "Introduction", 8));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addCourse(
+                                                1L, "Java Basics", "Introduction", 0));
+
+                assertTrue(
+                                createRepository().findById(1L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                Course valid = repository.addCourse(
+                                1L, "Java Basics", "Introduction", 8);
+
+                assertEquals(1L, valid.getId());
+        }
+
+        @Test
+        void shouldPreserveLockedCatalogValidation()
+                        throws Exception {
+
+                BootcampRepository repository = createMigratedRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE);
+
+                bootcamp.addContent(new Course(
+                                1L, "Java Basics", "Introduction", 8));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.addCourse(
+                                                1L, "Java OOP", "OOP Training", 12));
+
+                assertEquals(
+                                "Cannot add content after enrollment has started",
+                                exception.getMessage());
+
+                Bootcamp restored = createRepository()
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+
+                assertEquals(
+                                List.of(1L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+        }
+
+        @Test
+        void shouldWrapCourseAdditionSqlFailures() {
+
+                // The database schema has not been migrated.
+                BootcampRepository repository = createRepository();
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.addCourse(
+                                                1L, "Java Basics", "Introduction", 8));
+
+                assertEquals(
+                                "Failed to add course to bootcamp",
+                                exception.getMessage());
+
+                assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
+        }
 }

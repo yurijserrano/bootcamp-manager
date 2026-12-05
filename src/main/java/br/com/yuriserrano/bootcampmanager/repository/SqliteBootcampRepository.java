@@ -10,6 +10,7 @@ import org.sqlite.SQLiteErrorCode;
 import org.sqlite.SQLiteException;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
 
 /**
@@ -100,6 +101,30 @@ public final class SqliteBootcampRepository implements BootcampRepository {
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Failed to create bootcamp", exception);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Course addCourse(
+            long bootcampId,
+            String title,
+            String description,
+            int durationHours) {
+
+        try {
+            return dao.addCourse(
+                    bootcampId,
+                    title,
+                    description,
+                    durationHours);
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Failed to add course to bootcamp",
+                    exception);
         }
     }
 }
