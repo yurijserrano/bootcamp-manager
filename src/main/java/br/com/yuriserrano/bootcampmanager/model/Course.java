@@ -8,6 +8,8 @@ public class Course extends Content {
 
     private static final int XP_PER_HOUR = 10;
 
+    private static final int MAX_DURATION_HOURS = Integer.MAX_VALUE / XP_PER_HOUR;
+
     private final int durationHours;
 
     /**
@@ -17,14 +19,19 @@ public class Course extends Content {
      * @param title         the course title
      * @param description   the course description
      * @param durationHours the course duration in hours
-     * @throws IllegalArgumentException if any argument is invalid
+     * @throws IllegalArgumentException if any argument is invalid or the
+     *                                  duration would cause XP overflow
      */
-
     public Course(long id, String title, String description, int durationHours) {
         super(id, title, description);
 
         if (durationHours <= 0) {
             throw new IllegalArgumentException("Course duration must be positive");
+        }
+
+        if (durationHours > MAX_DURATION_HOURS) {
+            throw new IllegalArgumentException(
+                    "Course duration exceeds the maximum supported hours");
         }
 
         this.durationHours = durationHours;
@@ -37,7 +44,9 @@ public class Course extends Content {
     /**
      * {@inheritDoc}
      *
-     * <p> Each course hour awards {@value #XP_PER_HOUR} XP.</p>
+     * <p>
+     * Each course hour awards {@value #XP_PER_HOUR} XP.
+     * </p>
      */
     @Override
     public int calculateXp() {
