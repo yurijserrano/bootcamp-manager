@@ -72,6 +72,7 @@ public final class BootcampCli {
             output.println("3 - Register developer");
             output.println("4 - Schedule bootcamp");
             output.println("5 - List bootcamps");
+            output.println("6 - Find bootcamp by ID");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -113,6 +114,12 @@ public final class BootcampCli {
                 }
 
                 case "5" -> listBootcamps();
+
+                case "6" -> {
+                    if (!findBootcampById()) {
+                        return;
+                    }
+                }
 
                 default -> output.println("Invalid option.");
             }
@@ -378,6 +385,52 @@ public final class BootcampCli {
         } catch (IllegalStateException exception) {
             output.println("Unable to retrieve bootcamps.");
         }
+    }
+
+    /**
+     * Prompts for a bootcamp ID and displays the matching bootcamp.
+     *
+     * @return true to continue the CLI, or false if input ends
+     */
+    private boolean findBootcampById() {
+        output.print("Bootcamp ID: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        long id;
+
+        try {
+            id = Long.parseLong(input.nextLine().strip());
+        } catch (NumberFormatException exception) {
+            output.println("Invalid bootcamp ID.");
+            return true;
+        }
+
+        if (id <= 0) {
+            output.println("Invalid bootcamp ID.");
+            return true;
+        }
+
+        try {
+            Optional<Bootcamp> result = bootcampService.findById(id);
+
+            if (result.isEmpty()) {
+                output.println("Bootcamp not found.");
+                return true;
+            }
+
+            output.println();
+            output.println("Bootcamp found.");
+            printBootcamp(result.orElseThrow());
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to retrieve bootcamp.");
+        }
+
+        return true;
     }
 
     /**
