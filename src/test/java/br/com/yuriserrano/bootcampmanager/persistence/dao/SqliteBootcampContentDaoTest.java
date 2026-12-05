@@ -1,0 +1,399 @@
+package br.com.yuriserrano.bootcampmanager.persistence.dao;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.nio.file.Path;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.sql.Statement;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Content;
+import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
+import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
+
+class SqliteBootcampContentDaoTest {
+
+    @TempDir
+    Path tempDir;
+
+    private SqliteConnectionFactory factory;
+    private SqliteBootcampDao dao;
+
+    @BeforeEach
+    void setUp() {
+        factory = new SqliteConnectionFactory(
+                tempDir.resolve("bootcamp-content-test.db"));
+
+        new SqliteSchemaMigrator(factory).migrate();
+
+        dao = new SqliteBootcampDao(factory);
+    }
+
+    @Test
+    void shouldAppendCoursesToEmptyBootcamp()
+            throws SQLException {
+
+        dao.insert(createBootcamp(1L));
+
+        Course first = dao.addCourse(
+                1L, " Java Basics ", " Introduction ", 8);
+
+        Course second = dao.addCourse(
+                1L, "Java OOP", "Object-oriented programming", 12);
+
+        assertEquals(1L, first.getId());
+        assertEquals("Java Basics", first.getTitle());
+        assertEquals("Introduction", first.getDescription());
+        assertEquals(8, first.getDurationHours());
+        assertEquals(80, first.calculateXp());
+
+        assertEquals(2L, second.getId());
+
+        SqliteBootcampDao reopenedDao = new SqliteBootcampDao(
+                new SqliteConnectionFactory(
+                        tempDir.resolve("bootcamp-content-test.db")));
+
+        Bootcamp restored = reopenedDao.findById(1L)
+                .orElseThrow();
+
+        assertEquals(
+                List.of(1L, 2L),
+                restored.getContents().stream()
+                        .map(Content::getId)
+                        .toList());
+
+        Course restoredFirst = assertInstanceOf(
+                Course.class, restored.getContents().get(0));
+
+        Course restoredSecond = assertInstanceOf(
+                Course.class, restored.getContents().get(1));
+
+        assertEquals("Java Basics", restoredFirst.getTitle());
+        assertEquals("Introduction", restoredFirst.getDescription());
+        assertEquals(8, restoredFirst.getDurationHours());
+        assertEquals(80, restoredFirst.calculateXp());
+
+        assertEquals("Java OOP", restoredSecond.getTitle());
+        assertEquals("Object-oriented programming",
+                restoredSecond.getDescription());
+        assertEquals(12, restoredSecond.getDurationHours());
+        assertEquals(120, restoredSecond.calculateXp());
+
+        assertEquals(List.of(0L, 1L), findPositions(1L));
+    }
+
+    @Test
+    void shouldContinueAfterHighestIdAndPosition()
+            throws SQLException {
+
+        Bootcamp bootcamp = createBootcamp(1L);
+
+        bootcamp.addContent(new Mentorship(
+                30L,
+                "Career Guidance",
+                "Career mentoring",
+                LocalDate.of(2027, 1, 20)));
+
+        bootcamp.addContent(new Course(
+                10L, "Java Basics", "Introduction", 8));
+
+        dao.insert(bootcamp);
+
+        // Introduce a gap in the persisted catalog positions.
+        executeSql("""
+                UPDATE contents
+                SET position = 9
+                WHERE bootcamp_id = 1 AND id = 10
+                """);
+
+        Course added = dao.addCourse(
+                1L, "Java OOP", "Object-oriented programming", 12);
+
+        assertEquals(31L, added.getId());
+
+        Bootcamp restored = dao.findById(1L)
+                .orElseThrow();
+
+        assertEquals(
+                List.of(30L, 10L, 31L),
+                restored.getContents().stream()
+                        .map(Content::getId)
+                        .toList());
+
+        Mentorship restoredMentorship = assertInstanceOf(
+                Mentorship.class, restored.getContents().get(0));
+
+        assertEquals(
+                LocalDate.of(2027, 1, 20),
+                restoredMentorship.getDate());
+
+        assertEquals(List.of(0L, 9L, 10L), findPositions(1L));
+    }
+
+    @Test
+    void shouldGenerateContentIdsIndependentlyForEachBootcamp()
+            throws SQLException {
+
+        dao.insert(createBootcamp(1L));
+        dao.insert(createBootcamp(2L));
+
+        Course first = dao.addCourse(
+                1L, "Java Basics", "Introduction", 8);
+
+        Course second = dao.addCourse(
+                2L, "Spring Boot", "Backend Training", 12);
+
+        assertEquals(1L, first.getId());
+        assertEquals(1L, second.getId());
+
+        assertEquals(
+                "Java Basics",
+                dao.findById(1L).orElseThrow()
+                        .getContents().get(0).getTitle());
+
+        assertEquals(
+                "Spring Boot",
+                dao.findById(2L).orElseThrow()
+                        .getContents().get(0).getTitle());
+
+        assertEquals(List.of(0L), findPositions(1L));
+        assertEquals(List.of(0L), findPositions(2L));
+    }
+
+    @Test
+    void shouldRejectInvalidOrMissingBootcamp()
+            throws SQLException {
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> dao.addCourse(
+                        0L, "Java Basics", "Introduction", 8));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> dao.addCourse(
+                        999L, "Java Basics", "Introduction", 8));
+
+        assertTrue(dao.findAllById().isEmpty());
+    }
+
+    @Test
+    void shouldRejectCourseAdditionToLockedCatalog()
+            throws SQLException {
+
+        Bootcamp bootcamp = createBootcamp(1L);
+
+        bootcamp.addContent(new Course(
+                1L, "Java Basics", "Introduction", 8));
+
+        bootcamp.lockContents();
+
+        dao.insert(bootcamp);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> dao.addCourse(
+                        1L, "Java OOP", "OOP Training", 12));
+
+        Bootcamp restored = dao.findById(1L)
+                .orElseThrow();
+
+        assertTrue(restored.isContentsLocked());
+        assertEquals(1, restored.getContents().size());
+        assertEquals(List.of(0L), findPositions(1L));
+    }
+
+    @Test
+    void shouldRejectInvalidCourseWithoutConsumingId()
+            throws SQLException {
+
+        dao.insert(createBootcamp(1L));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> dao.addCourse(
+                        1L, " ", "Introduction", 8));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> dao.addCourse(
+                        1L, "Java Basics", "Introduction", 0));
+
+        assertThrows(
+                IllegalArgumentException.class,
+                () -> dao.addCourse(
+                        1L, "Java Basics", "Introduction", 214_748_365));
+
+        assertTrue(
+                dao.findById(1L).orElseThrow()
+                        .getContents().isEmpty());
+
+        Course valid = dao.addCourse(
+                1L, "Java Basics", "Introduction", 8);
+
+        assertEquals(1L, valid.getId());
+        assertEquals(List.of(0L), findPositions(1L));
+    }
+
+    @Test
+    void shouldRollbackCourseAdditionWhenPersistenceFails()
+            throws SQLException {
+
+        dao.insert(createBootcamp(1L));
+
+        dao.addCourse(
+                1L, "Java Basics", "Introduction", 8);
+
+        executeSql("""
+                CREATE TRIGGER reject_course_insertion_for_test
+                AFTER INSERT ON contents
+                BEGIN
+                    SELECT RAISE(
+                        FAIL, 'Simulated course insertion failure'
+                    );
+                END
+                """);
+
+        assertThrows(
+                SQLException.class,
+                () -> dao.addCourse(
+                        1L, "Java OOP", "OOP Training", 12));
+
+        Bootcamp restored = dao.findById(1L)
+                .orElseThrow();
+
+        assertEquals(1, restored.getContents().size());
+        assertEquals("Java Basics",
+                restored.getContents().get(0).getTitle());
+
+        assertEquals(List.of(0L), findPositions(1L));
+
+        executeSql("""
+                DROP TRIGGER reject_course_insertion_for_test
+                """);
+
+        Course added = dao.addCourse(
+                1L, "Java OOP", "OOP Training", 12);
+
+        assertEquals(2L, added.getId());
+        assertEquals(List.of(0L, 1L), findPositions(1L));
+    }
+
+    @Test
+    void shouldRejectAdditionWhenContentIdsAreExhausted()
+            throws SQLException {
+
+        Bootcamp bootcamp = createBootcamp(1L);
+
+        bootcamp.addContent(new Course(
+                Long.MAX_VALUE,
+                "Java Basics",
+                "Introduction",
+                8));
+
+        dao.insert(bootcamp);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> dao.addCourse(
+                        1L, "Java OOP", "OOP Training", 12));
+
+        Bootcamp restored = dao.findById(1L)
+                .orElseThrow();
+
+        assertEquals(1, restored.getContents().size());
+        assertEquals(
+                Long.MAX_VALUE,
+                restored.getContents().get(0).getId());
+    }
+
+    @Test
+    void shouldRejectAdditionWhenContentPositionsAreExhausted()
+            throws SQLException {
+
+        dao.insert(createBootcamp(1L));
+
+        dao.addCourse(
+                1L, "Java Basics", "Introduction", 8);
+
+        executeSql("""
+                UPDATE contents
+                SET position = 9223372036854775807
+                WHERE bootcamp_id = 1 AND id = 1
+                """);
+
+        assertThrows(
+                IllegalStateException.class,
+                () -> dao.addCourse(
+                        1L, "Java OOP", "OOP Training", 12));
+
+        assertEquals(
+                1,
+                dao.findById(1L).orElseThrow()
+                        .getContents().size());
+
+        assertEquals(
+                List.of(Long.MAX_VALUE),
+                findPositions(1L));
+    }
+
+    private static Bootcamp createBootcamp(long id) {
+        return new Bootcamp(
+                id,
+                "Java Developer",
+                "Java Training",
+                LocalDate.of(2027, 1, 10),
+                LocalDate.of(2027, 3, 10));
+    }
+
+    private void executeSql(String sql) throws SQLException {
+        try (Connection connection = factory.openConnection();
+                Statement statement = connection.createStatement()) {
+
+            statement.executeUpdate(sql);
+        }
+    }
+
+    private List<Long> findPositions(long bootcampId)
+            throws SQLException {
+
+        String sql = """
+                SELECT position
+                FROM contents
+                WHERE bootcamp_id = ?
+                ORDER BY position
+                """;
+
+        List<Long> positions = new ArrayList<>();
+
+        try (Connection connection = factory.openConnection();
+                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, bootcampId);
+
+            try (ResultSet results = statement.executeQuery()) {
+                while (results.next()) {
+                    positions.add(results.getLong("position"));
+                }
+            }
+        }
+
+        return positions;
+    }
+
+}

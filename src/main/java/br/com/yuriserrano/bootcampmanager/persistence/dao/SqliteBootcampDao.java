@@ -22,6 +22,14 @@ import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
  */
 public final class SqliteBootcampDao {
 
+    private static final String INSERT_CONTENT_SQL = """
+            INSERT INTO contents
+                (bootcamp_id, id, position, kind,
+                 title, description,
+                 duration_hours, mentorship_date)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """;
+
     private final SqliteConnectionFactory connectionFactory;
 
     /**
@@ -91,43 +99,19 @@ public final class SqliteBootcampDao {
     }
 
     private void insertContents(
-            Connection connection, Bootcamp bootcamp) throws SQLException {
+            Connection connection,
+            Bootcamp bootcamp) throws SQLException {
 
-        String sql = """
-                INSERT INTO contents
-                    (bootcamp_id, id, position, kind,
-                     title, description,
-                     duration_hours, mentorship_date)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-                """;
+        try (PreparedStatement statement = connection.prepareStatement(INSERT_CONTENT_SQL)) {
 
-        try (PreparedStatement statement = connection.prepareStatement(sql)) {
-
-            int position = 0;
+            long position = 0;
 
             for (Content content : bootcamp.getContents()) {
-                statement.clearParameters();
-
-                statement.setLong(1, bootcamp.getId());
-                statement.setLong(2, content.getId());
-                statement.setInt(3, position++);
-                statement.setString(5, content.getTitle());
-                statement.setString(6, content.getDescription());
-
-                if (content instanceof Course course) {
-                    statement.setString(4, "COURSE");
-                    statement.setInt(7, course.getDurationHours());
-                    statement.setNull(8, Types.VARCHAR);
-                } else if (content instanceof Mentorship mentorship) {
-                    statement.setString(4, "MENTORSHIP");
-                    statement.setNull(7, Types.INTEGER);
-                    statement.setString(8, mentorship.getDate().toString());
-
-                } else {
-                    throw new IllegalArgumentException(
-                            "Unsupported content type: "
-                                    + content.getClass().getName());
-                }
+                bindContent(
+                        statement,
+                        bootcamp.getId(),
+                        position++,
+                        content);
 
                 statement.executeUpdate();
             }
@@ -360,4 +344,173 @@ public final class SqliteBootcampDao {
         }
     }
 
+    /**
+     * Binds the values of a content item to an insertion statement.
+     *
+     * @param statement  the prepared insertion statement
+     * @param bootcampId the associated bootcamp identifier
+     * @param position   the content position within the catalog
+     * @param content    the content to persist
+     * @throws IllegalArgumentException if the content type is unsupported
+     * @throws SQLException             if binding fails
+     */
+    private void bindContent(
+            PreparedStatement statement,
+            long bootcampId,
+            long position,
+            Content content) throws SQLException {
+
+        statement.clearParameters();
+
+        statement.setLong(1, bootcampId);
+        statement.setLong(2, content.getId());
+        statement.setLong(3, position);
+        statement.setString(5, content.getTitle());
+        statement.setString(6, content.getDescription());
+
+        if (content instanceof Course course) {
+            statement.setString(4, "COURSE");
+            statement.setInt(7, course.getDurationHours());
+            statement.setNull(8, Types.VARCHAR);
+
+        } else if (content instanceof Mentorship mentorship) {
+            statement.setString(4, "MENTORSHIP");
+            statement.setNull(7, Types.INTEGER);
+            statement.setString(8, mentorship.getDate().toString());
+
+        } else {
+            throw new IllegalArgumentException(
+                    "Unsupported content type: "
+                            + content.getClass().getName());
+        }
+    }
+
+    private record ContentCoordinates(long id, long position) {
+    }
+
+    /**
+     * Determines the next content ID and position within a bootcamp.
+     * Must be called within an active write transaction.
+     *
+     * @param connection the caller-managed JDBC connection
+     * @param bootcampId the bootcamp identifier
+     * @return the next content coordinates
+     * @throws IllegalStateException if an ID or position cannot be generated
+     * @throws SQLException          if the query fails
+     */
+    private ContentCoordinates nextContentCoordinates(
+            Connection connection,
+            long bootcampId) throws SQLException {
+
+        String sql = """
+                SELECT
+                    COALESCE(MAX(id), 0) AS last_id,
+                    COALESCE(MAX(position), -1) AS last_position
+                FROM contents
+                WHERE bootcamp_id = ?
+                """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, bootcampId);
+
+            try (ResultSet results = statement.executeQuery()) {
+
+                if (!results.next()) {
+                    throw new SQLException(
+                            "Unable to determine content coordinates");
+                }
+
+                long lastId = results.getLong("last_id");
+                long lastPosition = results.getLong("last_position");
+
+                if (lastId == Long.MAX_VALUE) {
+                    throw new IllegalStateException(
+                            "Cannot generate another content ID");
+                }
+
+                if (lastPosition == Long.MAX_VALUE) {
+                    throw new IllegalStateException(
+                            "Cannot generate another content position");
+                }
+
+                return new ContentCoordinates(
+                        lastId + 1,
+                        lastPosition + 1);
+            }
+        }
+    }
+
+    /**
+     * Adds a course to an existing bootcamp within a single write transaction.
+     * The content ID and position are generated within the bootcamp.
+     *
+     * @param bootcampId    the bootcamp identifier
+     * @param title         the course title
+     * @param description   the course description
+     * @param durationHours the course duration in hours
+     * @return the persisted course
+     * @throws IllegalArgumentException if the bootcamp does not exist
+     *                                  or the supplied arguments are invalid
+     * @throws IllegalStateException    if the catalog is locked or
+     *                                  content coordinates are exhausted
+     * @throws SQLException             if persistence fails
+     */
+    public Course addCourse(
+            long bootcampId,
+            String title,
+            String description,
+            int durationHours) throws SQLException {
+
+        if (bootcampId <= 0) {
+            throw new IllegalArgumentException(
+                    "Bootcamp ID must be positive");
+        }
+
+        try (Connection connection = connectionFactory.openImmediateTransaction()) {
+
+            try {
+                Bootcamp bootcamp = findById(connection, bootcampId)
+                        .orElseThrow(() -> new IllegalArgumentException(
+                                "Bootcamp not found: " + bootcampId));
+
+                ContentCoordinates coordinates = nextContentCoordinates(connection, bootcampId);
+
+                Course course = new Course(
+                        coordinates.id(),
+                        title,
+                        description,
+                        durationHours);
+
+                bootcamp.addContent(course);
+
+                try (PreparedStatement statement = connection.prepareStatement(INSERT_CONTENT_SQL)) {
+
+                    bindContent(
+                            statement,
+                            bootcampId,
+                            coordinates.position(),
+                            course);
+
+                    if (statement.executeUpdate() != 1) {
+                        throw new SQLException(
+                                "Course insertion did not affect exactly one row");
+                    }
+                }
+
+                connection.commit();
+
+                return course;
+
+            } catch (SQLException | RuntimeException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+
+                throw exception;
+            }
+        }
+    }
 }
