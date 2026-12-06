@@ -2,6 +2,7 @@ package br.com.yuriserrano.bootcampmanager;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.io.StringReader;
@@ -19,6 +20,8 @@ import java.sql.Statement;
 import java.util.List;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Content;
+import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
@@ -642,6 +645,345 @@ class BootcampManagerApplicationTest {
                 assertFalse(result.contains("Unable to retrieve bootcamp."));
 
                 assertTrue(result.contains("Goodbye!"));
+        }
+
+        @Test
+        void shouldPreserveCoursesAcrossApplicationRestarts() {
+                Path databasePath = tempDir.resolve("persistent-courses-cli.db");
+
+                LocalDate startDate = LocalDate.now().plusDays(30);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                // First execution: schedule two bootcamps and add a course.
+                StringWriter firstOutput = new StringWriter();
+                StringWriter firstErrors = new StringWriter();
+
+                int firstExitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                "4\nJava Developer\nJava Training\n"
+                                                                + startDate + "\n"
+                                                                + endDate + "\n"
+                                                                + "4\nSpring Boot\nBackend Training\n"
+                                                                + startDate + "\n"
+                                                                + endDate + "\n"
+                                                                + "7\n1\nJava Basics\nIntroduction to Java\n8\n"
+                                                                + "0\n"),
+                                firstOutput,
+                                firstErrors);
+
+                assertEquals(0, firstExitCode);
+                assertTrue(firstErrors.toString().isEmpty());
+
+                String firstResult = firstOutput.toString();
+
+                assertEquals(
+                                2L,
+                                firstResult.lines()
+                                                .filter("Bootcamp scheduled successfully."::equals)
+                                                .count());
+
+                assertEquals(
+                                1L,
+                                firstResult.lines()
+                                                .filter("Course added successfully."::equals)
+                                                .count());
+
+                assertTrue(firstResult.contains("Title:       Java Basics"));
+                assertTrue(firstResult.contains("Description: Introduction to Java"));
+                assertTrue(firstResult.contains("Duration:    8 hours"));
+                assertTrue(firstResult.contains("XP:          80"));
+                assertTrue(firstResult.contains("Goodbye!"));
+
+                SqliteBootcampRepository firstRepository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(
+                                                new SqliteConnectionFactory(databasePath)));
+
+                Bootcamp firstBootcamp = firstRepository.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(1, firstBootcamp.getContents().size());
+
+                Course initialCourse = assertInstanceOf(
+                                Course.class, firstBootcamp.getContents().get(0));
+
+                assertEquals(1L, initialCourse.getId());
+                assertEquals("Java Basics", initialCourse.getTitle());
+                assertEquals("Introduction to Java", initialCourse.getDescription());
+                assertEquals(8, initialCourse.getDurationHours());
+
+                assertTrue(
+                                firstRepository.findById(2L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                // Second execution: append courses to the existing bootcamps.
+                StringWriter secondOutput = new StringWriter();
+                StringWriter secondErrors = new StringWriter();
+
+                int secondExitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                """
+                                                                7
+                                                                1
+                                                                Java OOP
+                                                                Object-oriented programming
+                                                                12
+                                                                7
+                                                                2
+                                                                Spring Basics
+                                                                Introduction to Spring
+                                                                10
+                                                                0
+                                                                """),
+                                secondOutput,
+                                secondErrors);
+
+                assertEquals(0, secondExitCode);
+                assertTrue(secondErrors.toString().isEmpty());
+
+                String secondResult = secondOutput.toString();
+
+                assertEquals(
+                                2L,
+                                secondResult.lines()
+                                                .filter("Course added successfully."::equals)
+                                                .count());
+
+                assertTrue(secondResult.contains("Title:       Java OOP"));
+                assertTrue(secondResult.contains("Duration:    12 hours"));
+                assertTrue(secondResult.contains("XP:          120"));
+
+                assertTrue(secondResult.contains("Title:       Spring Basics"));
+                assertTrue(secondResult.contains("Duration:    10 hours"));
+                assertTrue(secondResult.contains("XP:          100"));
+
+                assertTrue(secondResult.contains("Goodbye!"));
+
+                // Verify the final persisted catalogs.
+                SqliteBootcampRepository reopenedRepository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(
+                                                new SqliteConnectionFactory(databasePath)));
+
+                assertEquals(2, reopenedRepository.findAll().size());
+
+                Bootcamp restoredJava = reopenedRepository.findById(1L)
+                                .orElseThrow();
+
+                Bootcamp restoredSpring = reopenedRepository.findById(2L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L, 2L),
+                                restoredJava.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(
+                                List.of(1L),
+                                restoredSpring.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                Course javaBasics = assertInstanceOf(
+                                Course.class, restoredJava.getContents().get(0));
+
+                Course javaOop = assertInstanceOf(
+                                Course.class, restoredJava.getContents().get(1));
+
+                Course springBasics = assertInstanceOf(
+                                Course.class, restoredSpring.getContents().get(0));
+
+                assertEquals("Java Basics", javaBasics.getTitle());
+                assertEquals("Introduction to Java", javaBasics.getDescription());
+                assertEquals(8, javaBasics.getDurationHours());
+                assertEquals(80, javaBasics.calculateXp());
+
+                assertEquals("Java OOP", javaOop.getTitle());
+                assertEquals("Object-oriented programming", javaOop.getDescription());
+                assertEquals(12, javaOop.getDurationHours());
+                assertEquals(120, javaOop.calculateXp());
+
+                assertEquals("Spring Basics", springBasics.getTitle());
+                assertEquals("Introduction to Spring", springBasics.getDescription());
+                assertEquals(10, springBasics.getDurationHours());
+                assertEquals(100, springBasics.calculateXp());
+
+                assertFalse(restoredJava.isContentsLocked());
+                assertFalse(restoredSpring.isContentsLocked());
+        }
+
+        @Test
+        void shouldRejectInvalidCourseAdditionsWithoutChangingPersistedCatalog() {
+                Path databasePath = tempDir.resolve("invalid-course-additions-cli.db");
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                repository.insert(new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                endDate));
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                """
+                                                                7
+                                                                999
+                                                                Java Basics
+                                                                Introduction to Java
+                                                                8
+                                                                7
+                                                                1
+                                                                Invalid Course
+                                                                Invalid duration
+                                                                214748365
+                                                                7
+                                                                1
+                                                                Java OOP
+                                                                Object-oriented programming
+                                                                12
+                                                                0
+                                                                """),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertEquals(
+                                2L,
+                                result.lines()
+                                                .filter(line -> line.endsWith(
+                                                                "Invalid bootcamp ID or course data."))
+                                                .count());
+
+                assertEquals(
+                                1L,
+                                result.lines()
+                                                .filter("Course added successfully."::equals)
+                                                .count());
+
+                assertTrue(result.contains("Title:       Java OOP"));
+                assertTrue(result.contains("Duration:    12 hours"));
+                assertTrue(result.contains("XP:          120"));
+                assertTrue(result.contains("Goodbye!"));
+
+                SqliteBootcampRepository reopenedRepository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(
+                                                new SqliteConnectionFactory(databasePath)));
+
+                assertTrue(reopenedRepository.findById(999L).isEmpty());
+                assertEquals(1, reopenedRepository.findAll().size());
+
+                Bootcamp restored = reopenedRepository.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(1, restored.getContents().size());
+
+                Course persisted = assertInstanceOf(
+                                Course.class, restored.getContents().get(0));
+
+                assertEquals(1L, persisted.getId());
+                assertEquals("Java OOP", persisted.getTitle());
+                assertEquals("Object-oriented programming", persisted.getDescription());
+                assertEquals(12, persisted.getDurationHours());
+                assertEquals(120, persisted.calculateXp());
+        }
+
+        @Test
+        void shouldRejectCourseAdditionToPersistedLockedCatalog() {
+                Path databasePath = tempDir.resolve("locked-catalog-cli.db");
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                endDate);
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader(
+                                                """
+                                                                7
+                                                                1
+                                                                Java OOP
+                                                                Object-oriented programming
+                                                                12
+                                                                0
+                                                                """),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains(
+                                "Unable to add course to bootcamp."));
+
+                assertFalse(result.contains(
+                                "Course added successfully."));
+
+                assertFalse(result.contains(
+                                "Cannot add content after enrollment has started"));
+
+                assertTrue(result.contains("Goodbye!"));
+
+                SqliteBootcampRepository reopenedRepository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(
+                                                new SqliteConnectionFactory(databasePath)));
+
+                Bootcamp restored = reopenedRepository.findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+
+                Course existing = assertInstanceOf(
+                                Course.class, restored.getContents().get(0));
+
+                assertEquals(1L, existing.getId());
+                assertEquals("Java Basics", existing.getTitle());
+                assertEquals("Introduction to Java", existing.getDescription());
+                assertEquals(8, existing.getDurationHours());
+                assertEquals(80, existing.calculateXp());
         }
 
 }
