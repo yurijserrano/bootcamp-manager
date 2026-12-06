@@ -13,6 +13,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -484,6 +485,103 @@ class SqliteBootcampContentDaoTest {
                         assertEquals(
                                         4_294_967_297L,
                                         results.getLong("duration_hours"));
+
+                        assertFalse(results.next());
+                }
+        }
+
+        @Test
+        void shouldRejectInvalidPersistedMentorshipDates()
+                        throws SQLException {
+
+                Bootcamp bootcamp = createBootcamp(1L);
+
+                bootcamp.addContent(new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                LocalDate.of(2027, 1, 20)));
+
+                dao.insert(bootcamp);
+
+                for (String invalidDate : List.of(
+                                "2027-02-30",
+                                "20/01/2027",
+                                "invalid",
+                                "")) {
+
+                        try (Connection connection = factory.openConnection();
+                                        PreparedStatement statement = connection.prepareStatement("""
+                                                        UPDATE contents
+                                                        SET mentorship_date = ?
+                                                        WHERE bootcamp_id = 1
+                                                          AND id = 1
+                                                        """)) {
+
+                                statement.setString(1, invalidDate);
+
+                                assertEquals(1, statement.executeUpdate());
+                        }
+
+                        SQLException failure = assertThrows(
+                                        SQLException.class,
+                                        () -> dao.findById(1L));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Invalid persisted mentorship data"));
+
+                        assertInstanceOf(
+                                        DateTimeParseException.class,
+                                        failure.getCause());
+                }
+        }
+
+        @Test
+        void shouldRejectCourseAdditionWhenPersistedMentorshipIsInvalid()
+                        throws SQLException {
+
+                Bootcamp bootcamp = createBootcamp(1L);
+
+                bootcamp.addContent(new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                LocalDate.of(2027, 1, 20)));
+
+                dao.insert(bootcamp);
+
+                executeSql("""
+                                UPDATE contents
+                                SET mentorship_date = '2027-02-30'
+                                WHERE bootcamp_id = 1
+                                  AND id = 1
+                                """);
+
+                assertThrows(
+                                SQLException.class,
+                                () -> dao.addCourse(
+                                                1L,
+                                                "Java Basics",
+                                                "Introduction to Java",
+                                                8));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT id, position, kind, mentorship_date
+                                                FROM contents
+                                                WHERE bootcamp_id = 1
+                                                ORDER BY position
+                                                """)) {
+
+                        assertTrue(results.next());
+
+                        assertEquals(1L, results.getLong("id"));
+                        assertEquals(0L, results.getLong("position"));
+                        assertEquals("MENTORSHIP", results.getString("kind"));
+                        assertEquals(
+                                        "2027-02-30",
+                                        results.getString("mentorship_date"));
 
                         assertFalse(results.next());
                 }

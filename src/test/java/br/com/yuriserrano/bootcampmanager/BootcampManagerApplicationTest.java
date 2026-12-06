@@ -23,6 +23,7 @@ import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Content;
 import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.model.Developer;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
@@ -989,6 +990,136 @@ class BootcampManagerApplicationTest {
                 assertEquals("Introduction to Java", existing.getDescription());
                 assertEquals(8, existing.getDurationHours());
                 assertEquals(80, existing.calculateXp());
+        }
+
+        @Test
+        void shouldHandleInvalidPersistedMentorshipDateThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "invalid-mentorship-date-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusMonths(2));
+
+                bootcamp.addContent(new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                LocalDate.of(2027, 1, 20)));
+
+                repository.insert(bootcamp);
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        assertEquals(
+                                        1,
+                                        statement.executeUpdate("""
+                                                        UPDATE contents
+                                                        SET mentorship_date = '2027-02-30'
+                                                        WHERE bootcamp_id = 1
+                                                          AND id = 1
+                                                        """));
+                }
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("""
+                                                5
+                                                6
+                                                1
+                                                7
+                                                1
+                                                0
+                                                """),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains(
+                                "Unable to retrieve bootcamps."));
+
+                assertTrue(result.contains(
+                                "Unable to retrieve bootcamp."));
+
+                assertTrue(result.contains(
+                                "Unable to add course to bootcamp."));
+
+                assertFalse(result.contains(
+                                "Invalid bootcamp ID or course data."));
+
+                assertFalse(result.contains(
+                                "Course added successfully."));
+
+                assertFalse(result.contains(
+                                "Invalid persisted mentorship data"));
+
+                assertFalse(result.contains("2027-02-30"));
+
+                assertFalse(result.contains("Course title:"));
+                assertFalse(result.contains("Course description:"));
+                assertFalse(result.contains("Duration in hours:"));
+                assertFalse(result.contains("Invalid option."));
+
+                assertTrue(result.contains("Goodbye!"));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT id, position, kind, title,
+                                                       description, duration_hours,
+                                                       mentorship_date
+                                                FROM contents
+                                                WHERE bootcamp_id = 1
+                                                ORDER BY position
+                                                """)) {
+
+                        assertTrue(results.next());
+
+                        assertEquals(1L, results.getLong("id"));
+                        assertEquals(0L, results.getLong("position"));
+
+                        assertEquals(
+                                        "MENTORSHIP",
+                                        results.getString("kind"));
+
+                        assertEquals(
+                                        "Career Guidance",
+                                        results.getString("title"));
+
+                        assertEquals(
+                                        "Career mentoring",
+                                        results.getString("description"));
+
+                        results.getInt("duration_hours");
+                        assertTrue(results.wasNull());
+
+                        assertEquals(
+                                        "2027-02-30",
+                                        results.getString("mentorship_date"));
+
+                        assertFalse(results.next());
+                }
         }
 
         @Test

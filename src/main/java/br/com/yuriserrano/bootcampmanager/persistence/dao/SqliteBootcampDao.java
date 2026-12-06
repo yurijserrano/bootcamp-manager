@@ -6,6 +6,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Types;
 import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -78,6 +79,54 @@ public final class SqliteBootcampDao {
         } catch (ArithmeticException | IllegalArgumentException exception) {
             throw new SQLException(
                     "Invalid persisted course data. "
+                            + context,
+                    exception);
+        }
+    }
+
+    /**
+     * Reconstructs a persisted mentorship and rejects invalid
+     * date values or incompatible content data.
+     *
+     * @param results     the current database result row
+     * @param bootcampId  the bootcamp identifier
+     * @param contentId   the content identifier
+     * @param title       the persisted mentorship title
+     * @param description the persisted mentorship description
+     * @return the reconstructed mentorship
+     * @throws SQLException if the persisted mentorship data is invalid
+     *                      or cannot be read
+     */
+    private Mentorship readMentorship(
+            ResultSet results,
+            long bootcampId,
+            long contentId,
+            String title,
+            String description) throws SQLException {
+
+        String context = "Bootcamp ID: " + bootcampId
+                + ", content ID: " + contentId;
+
+        String persistedDate = results.getString("mentorship_date");
+
+        if (persistedDate == null) {
+            throw new SQLException(
+                    "Invalid persisted mentorship data. "
+                            + context);
+        }
+
+        try {
+            LocalDate date = LocalDate.parse(persistedDate);
+
+            return new Mentorship(
+                    contentId,
+                    title,
+                    description,
+                    date);
+
+        } catch (DateTimeParseException | IllegalArgumentException exception) {
+            throw new SQLException(
+                    "Invalid persisted mentorship data. "
                             + context,
                     exception);
         }
@@ -274,12 +323,12 @@ public final class SqliteBootcampDao {
                                 title,
                                 description);
 
-                        case "MENTORSHIP" -> new Mentorship(
+                        case "MENTORSHIP" -> readMentorship(
+                                results,
+                                id,
                                 contentId,
                                 title,
-                                description,
-                                LocalDate.parse(
-                                        results.getString("mentorship_date")));
+                                description);
 
                         default -> throw new SQLException(
                                 "Unsupported content type in database: "
