@@ -574,6 +574,36 @@ public final class SqliteBootcampDao {
     }
 
     /**
+     * Adds a mentorship to an existing bootcamp within a single write transaction.
+     * The content ID and position are generated within the bootcamp.
+     *
+     * @param bootcampId  the positive bootcamp identifier
+     * @param title       the mentorship title
+     * @param description the mentorship description
+     * @param date        the mentorship date
+     * @return the persisted mentorship
+     * @throws IllegalArgumentException if the bootcamp does not exist
+     *                                  or the supplied arguments are invalid
+     * @throws IllegalStateException    if the catalog is locked or
+     *                                  content coordinates are exhausted
+     * @throws SQLException             if persistence fails
+     */
+    public Mentorship addMentorship(
+            long bootcampId,
+            String title,
+            String description,
+            LocalDate date) throws SQLException {
+
+        return addContent(
+                bootcampId,
+                id -> new Mentorship(
+                        id,
+                        title,
+                        description,
+                        date));
+    }
+
+    /**
      * Creates and appends content to an existing bootcamp
      * within a single write transaction.
      *

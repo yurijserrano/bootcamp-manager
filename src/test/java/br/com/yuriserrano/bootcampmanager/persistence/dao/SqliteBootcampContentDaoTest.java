@@ -587,6 +587,341 @@ class SqliteBootcampContentDaoTest {
                 }
         }
 
+        @Test
+        void shouldAppendAndRestoreMentorshipsInMixedCatalog()
+                        throws SQLException {
+
+                dao.insert(createBootcamp(1L));
+
+                LocalDate firstDate = LocalDate.of(2027, 1, 20);
+                LocalDate secondDate = LocalDate.of(2027, 2, 10);
+
+                Mentorship first = dao.addMentorship(
+                                1L,
+                                " Career Guidance ",
+                                " Career mentoring ",
+                                firstDate);
+
+                Course course = dao.addCourse(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8);
+
+                Mentorship second = dao.addMentorship(
+                                1L,
+                                "Code Review",
+                                "Review Java exercises",
+                                secondDate);
+
+                assertEquals(1L, first.getId());
+                assertEquals("Career Guidance", first.getTitle());
+                assertEquals("Career mentoring", first.getDescription());
+                assertEquals(firstDate, first.getDate());
+                assertEquals(30, first.calculateXp());
+
+                assertEquals(2L, course.getId());
+                assertEquals(3L, second.getId());
+
+                SqliteBootcampDao reopenedDao = new SqliteBootcampDao(
+                                new SqliteConnectionFactory(
+                                                tempDir.resolve("bootcamp-content-test.db")));
+
+                Bootcamp restored = reopenedDao.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L, 2L, 3L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                Mentorship restoredFirst = assertInstanceOf(
+                                Mentorship.class,
+                                restored.getContents().get(0));
+
+                Course restoredCourse = assertInstanceOf(
+                                Course.class,
+                                restored.getContents().get(1));
+
+                Mentorship restoredSecond = assertInstanceOf(
+                                Mentorship.class,
+                                restored.getContents().get(2));
+
+                assertEquals("Career Guidance", restoredFirst.getTitle());
+                assertEquals("Career mentoring", restoredFirst.getDescription());
+                assertEquals(firstDate, restoredFirst.getDate());
+                assertEquals(30, restoredFirst.calculateXp());
+
+                assertEquals("Java Basics", restoredCourse.getTitle());
+                assertEquals("Introduction to Java", restoredCourse.getDescription());
+                assertEquals(8, restoredCourse.getDurationHours());
+                assertEquals(80, restoredCourse.calculateXp());
+
+                assertEquals("Code Review", restoredSecond.getTitle());
+                assertEquals("Review Java exercises", restoredSecond.getDescription());
+                assertEquals(secondDate, restoredSecond.getDate());
+                assertEquals(30, restoredSecond.calculateXp());
+
+                assertFalse(restored.isContentsLocked());
+
+                assertEquals(List.of(0L, 1L, 2L), findPositions(1L));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT kind, duration_hours,
+                                                       mentorship_date
+                                                FROM contents
+                                                WHERE bootcamp_id = 1
+                                                  AND id = 1
+                                                """)) {
+
+                        assertTrue(results.next());
+
+                        assertEquals(
+                                        "MENTORSHIP",
+                                        results.getString("kind"));
+
+                        results.getInt("duration_hours");
+                        assertTrue(results.wasNull());
+
+                        assertEquals(
+                                        firstDate.toString(),
+                                        results.getString("mentorship_date"));
+
+                        assertFalse(results.next());
+                }
+        }
+
+        @Test
+        void shouldGenerateMentorshipIdsIndependentlyForEachBootcamp()
+                        throws SQLException {
+
+                dao.insert(createBootcamp(1L));
+                dao.insert(createBootcamp(2L));
+
+                LocalDate date = LocalDate.of(2027, 1, 20);
+
+                dao.addCourse(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8);
+
+                Mentorship first = dao.addMentorship(
+                                1L,
+                                "Java Q&A",
+                                "Java mentoring",
+                                date);
+
+                Mentorship second = dao.addMentorship(
+                                2L,
+                                "Spring Q&A",
+                                "Spring mentoring",
+                                date);
+
+                assertEquals(2L, first.getId());
+                assertEquals(1L, second.getId());
+
+                assertEquals(
+                                List.of(1L, 2L),
+                                dao.findById(1L).orElseThrow()
+                                                .getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(
+                                List.of(1L),
+                                dao.findById(2L).orElseThrow()
+                                                .getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(List.of(0L, 1L), findPositions(1L));
+                assertEquals(List.of(0L), findPositions(2L));
+        }
+
+        @Test
+        void shouldRejectMentorshipAdditionToInvalidOrMissingBootcamp()
+                        throws SQLException {
+
+                dao.insert(createBootcamp(1L));
+
+                LocalDate date = LocalDate.of(2027, 1, 20);
+
+                for (long bootcampId : List.of(-1L, 0L, 999L)) {
+                        assertThrows(
+                                        IllegalArgumentException.class,
+                                        () -> dao.addMentorship(
+                                                        bootcampId,
+                                                        "Career Guidance",
+                                                        "Career mentoring",
+                                                        date));
+                }
+
+                assertTrue(
+                                dao.findById(1L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                assertEquals(1, dao.findAllById().size());
+                assertTrue(findPositions(1L).isEmpty());
+        }
+
+        @Test
+        void shouldRejectInvalidMentorshipWithoutConsumingId()
+                        throws SQLException {
+
+                dao.insert(createBootcamp(1L));
+
+                LocalDate date = LocalDate.of(2027, 1, 20);
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> dao.addMentorship(
+                                                1L,
+                                                " ",
+                                                "Career mentoring",
+                                                date));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> dao.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                " ",
+                                                date));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> dao.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                null));
+
+                assertTrue(
+                                dao.findById(1L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                Mentorship valid = dao.addMentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                date);
+
+                assertEquals(1L, valid.getId());
+                assertEquals(List.of(0L), findPositions(1L));
+        }
+
+        @Test
+        void shouldRejectMentorshipAdditionToLockedCatalog()
+                        throws SQLException {
+
+                Bootcamp bootcamp = createBootcamp(1L);
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                bootcamp.lockContents();
+
+                dao.insert(bootcamp);
+
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> dao.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                LocalDate.of(2027, 1, 20)));
+
+                Bootcamp restored = dao.findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+
+                Course existing = assertInstanceOf(
+                                Course.class,
+                                restored.getContents().get(0));
+
+                assertEquals(1L, existing.getId());
+                assertEquals("Java Basics", existing.getTitle());
+                assertEquals("Introduction to Java", existing.getDescription());
+                assertEquals(8, existing.getDurationHours());
+                assertEquals(80, existing.calculateXp());
+
+                assertEquals(List.of(0L), findPositions(1L));
+        }
+
+        @Test
+        void shouldRollbackMentorshipAdditionWhenPersistenceFails()
+                        throws SQLException {
+
+                dao.insert(createBootcamp(1L));
+
+                dao.addCourse(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8);
+
+                LocalDate date = LocalDate.of(2027, 1, 20);
+
+                executeSql("""
+                                CREATE TRIGGER reject_mentorship_insertion_for_test
+                                AFTER INSERT ON contents
+                                WHEN NEW.kind = 'MENTORSHIP'
+                                BEGIN
+                                    SELECT RAISE(
+                                        FAIL, 'Simulated mentorship insertion failure'
+                                    );
+                                END
+                                """);
+
+                SQLException failure = assertThrows(
+                                SQLException.class,
+                                () -> dao.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                date));
+
+                assertTrue(failure.getMessage().contains(
+                                "Simulated mentorship insertion failure"));
+
+                Bootcamp restored = dao.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(1, restored.getContents().size());
+                assertEquals(
+                                "Java Basics",
+                                restored.getContents().get(0).getTitle());
+
+                assertFalse(restored.isContentsLocked());
+
+                assertEquals(List.of(0L), findPositions(1L));
+
+                executeSql("""
+                                DROP TRIGGER reject_mentorship_insertion_for_test
+                                """);
+
+                Mentorship added = dao.addMentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                date);
+
+                assertEquals(2L, added.getId());
+                assertEquals(date, added.getDate());
+                assertEquals(30, added.calculateXp());
+
+                assertEquals(List.of(0L, 1L), findPositions(1L));
+        }
+
         private static Bootcamp createBootcamp(long id) {
                 return new Bootcamp(
                                 id,
