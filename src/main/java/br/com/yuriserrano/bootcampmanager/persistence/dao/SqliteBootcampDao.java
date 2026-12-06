@@ -33,6 +33,56 @@ public final class SqliteBootcampDao {
     private final SqliteConnectionFactory connectionFactory;
 
     /**
+     * Reconstructs a persisted course without silently converting
+     * incompatible duration values.
+     *
+     * @param results     the current database result row
+     * @param bootcampId  the bootcamp identifier
+     * @param contentId   the content identifier
+     * @param title       the persisted course title
+     * @param description the persisted course description
+     * @return the reconstructed course
+     * @throws SQLException if the persisted course data is invalid
+     *                      or cannot be read
+     */
+    private Course readCourse(
+            ResultSet results,
+            long bootcampId,
+            long contentId,
+            String title,
+            String description) throws SQLException {
+
+        String context = "Bootcamp ID: " + bootcampId
+                + ", content ID: " + contentId;
+
+        String storageType = results.getString("duration_storage_type");
+
+        if (!"integer".equals(storageType)) {
+            throw new SQLException(
+                    "Invalid persisted course duration type. "
+                            + context);
+        }
+
+        long persistedDuration = results.getLong("duration_hours");
+
+        try {
+            int durationHours = Math.toIntExact(persistedDuration);
+
+            return new Course(
+                    contentId,
+                    title,
+                    description,
+                    durationHours);
+
+        } catch (ArithmeticException | IllegalArgumentException exception) {
+            throw new SQLException(
+                    "Invalid persisted course data. "
+                            + context,
+                    exception);
+        }
+    }
+
+    /**
      * Creates a bootcamp DAO.
      *
      * @param connectionFactory the configured connection factory
@@ -178,6 +228,7 @@ public final class SqliteBootcampDao {
                     c.title AS content_title,
                     c.description AS content_description,
                     c.duration_hours,
+                    typeof(c.duration_hours) AS duration_storage_type,
                     c.mentorship_date
                 FROM bootcamps b
                 LEFT JOIN contents c ON c.bootcamp_id = b.id
@@ -215,11 +266,12 @@ public final class SqliteBootcampDao {
                     String kind = results.getString("content_kind");
 
                     Content content = switch (kind) {
-                        case "COURSE" -> new Course(
+                        case "COURSE" -> readCourse(
+                                results,
+                                id,
                                 contentId,
                                 title,
-                                description,
-                                results.getInt("duration_hours"));
+                                description);
 
                         case "MENTORSHIP" -> new Mentorship(
                                 contentId,

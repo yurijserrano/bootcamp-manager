@@ -986,4 +986,104 @@ class BootcampManagerApplicationTest {
                 assertEquals(80, existing.calculateXp());
         }
 
+        @Test
+        void shouldHandleIncompatiblePersistedCourseDataThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve("incompatible-course-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+
+                repository.insert(new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusMonths(2)));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        assertEquals(
+                                        1,
+                                        statement.executeUpdate("""
+                                                        INSERT INTO contents
+                                                            (bootcamp_id, id, position, kind,
+                                                             title, description,
+                                                             duration_hours, mentorship_date)
+                                                        VALUES
+                                                            (1, 1, 0, 'COURSE',
+                                                             'Java Basics', 'Introduction',
+                                                             4294967297, NULL)
+                                                        """));
+                }
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("""
+                                                5
+                                                6
+                                                1
+                                                7
+                                                1
+                                                Java OOP
+                                                Object-oriented programming
+                                                12
+                                                0
+                                                """),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains(
+                                "Unable to retrieve bootcamps."));
+
+                assertTrue(result.contains(
+                                "Unable to retrieve bootcamp."));
+
+                assertTrue(result.contains(
+                                "Unable to add course to bootcamp."));
+
+                assertFalse(result.contains(
+                                "Invalid bootcamp ID or course data."));
+
+                assertFalse(result.contains(
+                                "Course added successfully."));
+
+                assertFalse(result.contains(
+                                "Invalid persisted course data"));
+
+                assertTrue(result.contains("Goodbye!"));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT duration_hours
+                                                FROM contents
+                                                WHERE bootcamp_id = 1
+                                                """)) {
+
+                        assertTrue(results.next());
+
+                        assertEquals(
+                                        4_294_967_297L,
+                                        results.getLong("duration_hours"));
+
+                        assertFalse(results.next());
+                }
+        }
+
 }
