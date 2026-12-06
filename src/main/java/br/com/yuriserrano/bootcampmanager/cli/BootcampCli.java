@@ -12,6 +12,7 @@ import java.util.Scanner;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
@@ -73,6 +74,7 @@ public final class BootcampCli {
             output.println("4 - Schedule bootcamp");
             output.println("5 - List bootcamps");
             output.println("6 - Find bootcamp by ID");
+            output.println("7 - Add course to bootcamp");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -117,6 +119,12 @@ public final class BootcampCli {
 
                 case "6" -> {
                     if (!findBootcampById()) {
+                        return;
+                    }
+                }
+
+                case "7" -> {
+                    if (!addCourse()) {
                         return;
                     }
                 }
@@ -434,6 +442,104 @@ public final class BootcampCli {
     }
 
     /**
+     * Prompts for course details and adds the course to an existing bootcamp.
+     *
+     * @return true to continue the CLI, or false if input ends
+     */
+    private boolean addCourse() {
+        output.print("Bootcamp ID: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        long bootcampId;
+
+        try {
+            bootcampId = Long.parseLong(input.nextLine().strip());
+        } catch (NumberFormatException exception) {
+            output.println("Invalid bootcamp ID.");
+            return true;
+        }
+
+        if (bootcampId <= 0) {
+            output.println("Invalid bootcamp ID.");
+            return true;
+        }
+
+        output.print("Course title: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String title = input.nextLine().strip();
+
+        if (title.isBlank()) {
+            output.println("Invalid course title.");
+            return true;
+        }
+
+        output.print("Course description: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String description = input.nextLine().strip();
+
+        if (description.isBlank()) {
+            output.println("Invalid course description.");
+            return true;
+        }
+
+        output.print("Duration in hours: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        int durationHours;
+
+        try {
+            durationHours = Integer.parseInt(input.nextLine().strip());
+        } catch (NumberFormatException exception) {
+            output.println("Invalid course duration.");
+            return true;
+        }
+
+        if (durationHours <= 0) {
+            output.println("Invalid course duration.");
+            return true;
+        }
+
+        try {
+            Course course = bootcampService.addCourse(
+                    bootcampId,
+                    title,
+                    description,
+                    durationHours);
+
+            output.println();
+            output.println("Course added successfully.");
+
+            printCourse(course);
+
+        } catch (IllegalArgumentException exception) {
+            output.println("Invalid bootcamp ID or course data.");
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to add course to bootcamp.");
+        }
+
+        return true;
+    }
+
+    /**
      * Prints a developer using the shared CLI format.
      *
      * @param developer the developer to display
@@ -455,5 +561,18 @@ public final class BootcampCli {
         output.println("  Description: " + bootcamp.getDescription());
         output.println("  Start date:  " + bootcamp.getStartDate());
         output.println("  End date:    " + bootcamp.getEndDate());
+    }
+
+    /**
+     * Displays the details and experience points of a course.
+     *
+     * @param course the course to display
+     */
+    private void printCourse(Course course) {
+        output.println("  ID:          " + course.getId());
+        output.println("  Title:       " + course.getTitle());
+        output.println("  Description: " + course.getDescription());
+        output.println("  Duration:    " + course.getDurationHours() + " hours");
+        output.println("  XP:          " + course.calculateXp());
     }
 }
