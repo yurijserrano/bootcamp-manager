@@ -841,9 +841,6 @@ class BootcampManagerApplicationTest {
                                                 """
                                                                 7
                                                                 999
-                                                                Java Basics
-                                                                Introduction to Java
-                                                                8
                                                                 7
                                                                 1
                                                                 Invalid Course
@@ -865,7 +862,14 @@ class BootcampManagerApplicationTest {
                 assertTrue(errors.toString().isEmpty());
 
                 assertEquals(
-                                2L,
+                                1L,
+                                result.lines()
+                                                .filter(line -> line.endsWith(
+                                                                "Bootcamp not found."))
+                                                .count());
+
+                assertEquals(
+                                1L,
                                 result.lines()
                                                 .filter(line -> line.endsWith(
                                                                 "Invalid bootcamp ID or course data."))
@@ -876,6 +880,8 @@ class BootcampManagerApplicationTest {
                                 result.lines()
                                                 .filter("Course added successfully."::equals)
                                                 .count());
+
+                assertFalse(result.contains("Invalid option."));
 
                 assertTrue(result.contains("Title:       Java OOP"));
                 assertTrue(result.contains("Duration:    12 hours"));
@@ -938,15 +944,7 @@ class BootcampManagerApplicationTest {
 
                 int exitCode = BootcampManagerApplication.start(
                                 new String[] { databasePath.toString() },
-                                new StringReader(
-                                                """
-                                                                7
-                                                                1
-                                                                Java OOP
-                                                                Object-oriented programming
-                                                                12
-                                                                0
-                                                                """),
+                                new StringReader("7\n1\n0\n"),
                                 output,
                                 errors);
 
@@ -955,8 +953,12 @@ class BootcampManagerApplicationTest {
                 assertEquals(0, exitCode);
                 assertTrue(errors.toString().isEmpty());
 
-                assertTrue(result.contains(
-                                "Unable to add course to bootcamp."));
+                assertTrue(result.contains("Bootcamp catalog is locked."));
+
+                assertFalse(result.contains("Course title:"));
+                assertFalse(result.contains("Course description:"));
+                assertFalse(result.contains("Duration in hours:"));
+                assertFalse(result.contains("Invalid option."));
 
                 assertFalse(result.contains(
                                 "Course added successfully."));
@@ -1035,9 +1037,6 @@ class BootcampManagerApplicationTest {
                                                 1
                                                 7
                                                 1
-                                                Java OOP
-                                                Object-oriented programming
-                                                12
                                                 0
                                                 """),
                                 output,
@@ -1067,6 +1066,11 @@ class BootcampManagerApplicationTest {
                                 "Invalid persisted course data"));
 
                 assertTrue(result.contains("Goodbye!"));
+
+                assertFalse(result.contains("Course title:"));
+                assertFalse(result.contains("Course description:"));
+                assertFalse(result.contains("Duration in hours:"));
+                assertFalse(result.contains("Invalid option."));
 
                 try (Connection connection = factory.openConnection();
                                 Statement statement = connection.createStatement();

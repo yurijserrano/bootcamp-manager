@@ -468,6 +468,26 @@ public final class BootcampCli {
             return true;
         }
 
+        try {
+            Optional<Bootcamp> result = bootcampService.findById(bootcampId);
+
+            if (result.isEmpty()) {
+                output.println("Bootcamp not found.");
+                return true;
+            }
+
+            Bootcamp bootcamp = result.orElseThrow();
+
+            if (bootcamp.isContentsLocked()) {
+                output.println("Bootcamp catalog is locked.");
+                return true;
+            }
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to add course to bootcamp.");
+            return true;
+        }
+
         output.print("Course title: ");
         output.flush();
 
