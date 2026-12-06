@@ -1,6 +1,7 @@
 package br.com.yuriserrano.bootcampmanager.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -15,6 +16,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Content;
+import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
@@ -201,6 +204,68 @@ class SqliteBootcampServiceTest {
                 assertEquals(
                                 "Java Developer",
                                 createService().findById(1L).orElseThrow().getName());
+        }
+
+        @Test
+        void shouldPersistAddedCoursesAcrossServiceInstances()
+                        throws Exception {
+
+                new SqliteSchemaMigrator(createFactory()).migrate();
+
+                BootcampService firstService = createService();
+
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+                Bootcamp registered = firstService.scheduleBootcamp(
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                Course first = firstService.addCourse(
+                                registered.getId(),
+                                "Java Basics",
+                                "Introduction to Java",
+                                8);
+
+                BootcampService reopenedService = createService();
+
+                Course second = reopenedService.addCourse(
+                                registered.getId(),
+                                "Java OOP",
+                                "Object-oriented programming",
+                                12);
+
+                assertEquals(1L, first.getId());
+                assertEquals(2L, second.getId());
+
+                Bootcamp restored = createService()
+                                .findById(registered.getId())
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L, 2L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                Course restoredFirst = assertInstanceOf(
+                                Course.class, restored.getContents().get(0));
+
+                Course restoredSecond = assertInstanceOf(
+                                Course.class, restored.getContents().get(1));
+
+                assertEquals("Java Basics", restoredFirst.getTitle());
+                assertEquals("Introduction to Java",
+                                restoredFirst.getDescription());
+                assertEquals(8, restoredFirst.getDurationHours());
+                assertEquals(80, restoredFirst.calculateXp());
+
+                assertEquals("Java OOP", restoredSecond.getTitle());
+                assertEquals("Object-oriented programming",
+                                restoredSecond.getDescription());
+                assertEquals(12, restoredSecond.getDurationHours());
+                assertEquals(120, restoredSecond.calculateXp());
         }
 
 }

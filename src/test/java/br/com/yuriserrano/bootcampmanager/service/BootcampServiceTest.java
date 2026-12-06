@@ -12,6 +12,8 @@ import java.time.ZoneId;
 import java.util.List;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Content;
+import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.repository.BootcampRepository;
 import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
 
@@ -210,6 +212,125 @@ class BootcampServiceTest {
                 assertEquals(1L, created.getId());
         }
 
+        @Test
+        void shouldAddCoursesToRegisteredBootcamp() {
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+                service.scheduleBootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                Course first = service.addCourse(
+                                1L,
+                                " Java Basics ",
+                                " Introduction to Java ",
+                                8);
+
+                Course second = service.addCourse(
+                                1L,
+                                "Java OOP",
+                                "Object-oriented programming",
+                                12);
+
+                assertEquals(1L, first.getId());
+                assertEquals("Java Basics", first.getTitle());
+                assertEquals("Introduction to Java", first.getDescription());
+                assertEquals(8, first.getDurationHours());
+                assertEquals(80, first.calculateXp());
+
+                assertEquals(2L, second.getId());
+                assertEquals(120, second.calculateXp());
+
+                Bootcamp restored = service.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L, 2L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(
+                                List.of("Java Basics", "Java OOP"),
+                                restored.getContents().stream()
+                                                .map(Content::getTitle)
+                                                .toList());
+        }
+
+        @Test
+        void shouldRejectInvalidCourseAdditionWithoutChangingCatalog() {
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+                service.scheduleBootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.addCourse(
+                                                999L, "Java Basics", "Introduction", 8));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.addCourse(
+                                                1L, "Java Basics", "Introduction", 0));
+
+                assertTrue(
+                                service.findById(1L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                Course valid = service.addCourse(
+                                1L, "Java Basics", "Introduction", 8);
+
+                assertEquals(1L, valid.getId());
+        }
+
+        @Test
+        void shouldRejectCourseAdditionToLockedCatalog() {
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                bootcamp.addContent(new Course(
+                                1L, "Java Basics", "Introduction", 8));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                BootcampService injectedService = new BootcampService(FIXED_CLOCK, repository);
+
+                assertThrows(
+                                IllegalStateException.class,
+                                () -> injectedService.addCourse(
+                                                1L, "Java OOP", "OOP Training", 12));
+
+                Bootcamp restored = injectedService
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+
+                assertEquals(
+                                List.of(1L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+        }
+
         private static void assertBootcampDetails(
                         Bootcamp expected,
                         Bootcamp actual) {
@@ -220,4 +341,5 @@ class BootcampServiceTest {
                 assertEquals(expected.getStartDate(), actual.getStartDate());
                 assertEquals(expected.getEndDate(), actual.getEndDate());
         }
+
 }

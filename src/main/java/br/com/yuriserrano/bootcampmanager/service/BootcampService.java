@@ -9,6 +9,7 @@ import java.util.Objects;
 import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.repository.BootcampRepository;
 
 /**
@@ -16,107 +17,133 @@ import br.com.yuriserrano.bootcampmanager.repository.BootcampRepository;
  */
 public class BootcampService {
 
-    private final Clock clock;
-    private final BootcampRepository repository;
+        private final Clock clock;
+        private final BootcampRepository repository;
 
+        /**
+         * Creates a service with an externally supplied repository.
+         *
+         * @param clock      the clock used for date validation
+         * @param repository the bootcamp storage dependency
+         * @throws NullPointerException if an argument is null
+         */
+        public BootcampService(
+                        Clock clock,
+                        BootcampRepository repository) {
 
-    /**
-     * Creates a service with an externally supplied repository.
-     *
-     * @param clock      the clock used for date validation
-     * @param repository the bootcamp storage dependency
-     * @throws NullPointerException if an argument is null
-     */
-    public BootcampService(
-            Clock clock,
-            BootcampRepository repository) {
+                this.clock = Objects.requireNonNull(
+                                clock, "Clock cannot be null");
 
-        this.clock = Objects.requireNonNull(
-                clock, "Clock cannot be null");
-
-        this.repository = Objects.requireNonNull(
-                repository, "Repository cannot be null");
-    }
-
-    /**
-     * Schedules and registers a bootcamp starting today or in the future.
-     *
-     * @param id          the bootcamp identifier
-     * @param name        the bootcamp name
-     * @param description the bootcamp description
-     * @param startDate   the start date
-     * @param endDate     the end date
-     * @return the registered bootcamp
-     * @throws IllegalArgumentException if the bootcamp data is invalid,
-     *                                  the start date is in the past, or
-     *                                  the ID is already registered
-     */
-    public Bootcamp scheduleBootcamp(
-            long id,
-            String name,
-            String description,
-            LocalDate startDate,
-            LocalDate endDate) {
-
-        Bootcamp bootcamp = new Bootcamp(
-                id, name, description, startDate, endDate);
-
-        if (bootcamp.getStartDate().isBefore(LocalDate.now(clock))) {
-            throw new IllegalArgumentException(
-                    "Bootcamp start date cannot be in the past");
+                this.repository = Objects.requireNonNull(
+                                repository, "Repository cannot be null");
         }
 
-        repository.insert(bootcamp);
+        /**
+         * Schedules and registers a bootcamp starting today or in the future.
+         *
+         * @param id          the bootcamp identifier
+         * @param name        the bootcamp name
+         * @param description the bootcamp description
+         * @param startDate   the start date
+         * @param endDate     the end date
+         * @return the registered bootcamp
+         * @throws IllegalArgumentException if the bootcamp data is invalid,
+         *                                  the start date is in the past, or
+         *                                  the ID is already registered
+         */
+        public Bootcamp scheduleBootcamp(
+                        long id,
+                        String name,
+                        String description,
+                        LocalDate startDate,
+                        LocalDate endDate) {
 
-        return bootcamp;
-    }
+                Bootcamp bootcamp = new Bootcamp(
+                                id, name, description, startDate, endDate);
 
-    /**
-     * Schedules a bootcamp with an automatically assigned identifier.
-     *
-     * @param name        the bootcamp name
-     * @param description the bootcamp description
-     * @param startDate   the start date
-     * @param endDate     the end date
-     * @return the registered bootcamp with its assigned ID
-     * @throws IllegalArgumentException if the bootcamp data is invalid
-     *                                  or the start date is in the past
-     */
-    public Bootcamp scheduleBootcamp(
-            String name,
-            String description,
-            LocalDate startDate,
-            LocalDate endDate) {
+                if (bootcamp.getStartDate().isBefore(LocalDate.now(clock))) {
+                        throw new IllegalArgumentException(
+                                        "Bootcamp start date cannot be in the past");
+                }
 
-        Bootcamp.validateDetails(
-                name, description, startDate, endDate);
+                repository.insert(bootcamp);
 
-        if (startDate.isBefore(LocalDate.now(clock))) {
-            throw new IllegalArgumentException(
-                    "Bootcamp start date cannot be in the past");
+                return bootcamp;
         }
 
-        return repository.create(
-                name, description, startDate, endDate);
-    }
+        /**
+         * Schedules a bootcamp with an automatically assigned identifier.
+         *
+         * @param name        the bootcamp name
+         * @param description the bootcamp description
+         * @param startDate   the start date
+         * @param endDate     the end date
+         * @return the registered bootcamp with its assigned ID
+         * @throws IllegalArgumentException if the bootcamp data is invalid
+         *                                  or the start date is in the past
+         */
+        public Bootcamp scheduleBootcamp(
+                        String name,
+                        String description,
+                        LocalDate startDate,
+                        LocalDate endDate) {
 
-    /**
-     * Finds a registered bootcamp by its identifier.
-     *
-     * @param bootcampId the bootcamp identifier
-     * @return the bootcamp, or an empty Optional if not found
-     */
-    public Optional<Bootcamp> findById(long bootcampId) {
-        return repository.findById(bootcampId);
-    }
+                Bootcamp.validateDetails(
+                                name, description, startDate, endDate);
 
-    /**
-     * Returns an unmodifiable snapshot of registered bootcamps
-     * in ascending ID order.
-     *
-     * @return the registered bootcamps
-     */
-    public List<Bootcamp> getBootcamps() {
-        return repository.findAll();
-    }
+                if (startDate.isBefore(LocalDate.now(clock))) {
+                        throw new IllegalArgumentException(
+                                        "Bootcamp start date cannot be in the past");
+                }
+
+                return repository.create(
+                                name, description, startDate, endDate);
+        }
+
+        /**
+         * Finds a registered bootcamp by its identifier.
+         *
+         * @param bootcampId the bootcamp identifier
+         * @return the bootcamp, or an empty Optional if not found
+         */
+        public Optional<Bootcamp> findById(long bootcampId) {
+                return repository.findById(bootcampId);
+        }
+
+        /**
+         * Returns an unmodifiable snapshot of registered bootcamps
+         * in ascending ID order.
+         *
+         * @return the registered bootcamps
+         */
+        public List<Bootcamp> getBootcamps() {
+                return repository.findAll();
+        }
+
+        /**
+         * Adds a course to the catalog of a registered bootcamp.
+         *
+         * @param bootcampId    the positive bootcamp identifier
+         * @param title         the course title
+         * @param description   the course description
+         * @param durationHours the course duration in hours
+         * @return the registered course with its assigned ID
+         * @throws IllegalArgumentException if the bootcamp does not exist
+         *                                  or the supplied arguments are invalid
+         * @throws IllegalStateException    if the catalog is locked,
+         *                                  content coordinates are exhausted,
+         *                                  or persistence fails
+         */
+        public Course addCourse(
+                        long bootcampId,
+                        String title,
+                        String description,
+                        int durationHours) {
+
+                return repository.addCourse(
+                                bootcampId,
+                                title,
+                                description,
+                                durationHours);
+        }
 }
