@@ -202,8 +202,6 @@ class BootcampCliCourseTest {
                 for (String duration : List.of(
                                 "abc",
                                 "8.5",
-                                "0",
-                                "-1",
                                 "2147483648",
                                 "1_000",
                                 "",
@@ -216,6 +214,23 @@ class BootcampCliCourseTest {
 
                         assertTrue(result.contains("Invalid course duration."));
                         assertFalse(result.contains("Course added successfully."));
+                        assertTrue(result.contains("Goodbye!"));
+                }
+        }
+
+        @Test
+        void shouldRejectNonPositiveCourseDurations() {
+                for (String duration : List.of("0", "-1")) {
+                        String result = runCli(
+                                        "7\n1\nJava Basics\nIntroduction\n"
+                                                        + duration + "\n0\n",
+                                        unexpectedCourseAdditionService());
+
+                        assertTrue(result.contains(
+                                        "Course duration must be positive"));
+
+                        assertFalse(result.contains("Course added successfully."));
+                        assertFalse(result.contains("Invalid option."));
                         assertTrue(result.contains("Goodbye!"));
                 }
         }
@@ -244,22 +259,57 @@ class BootcampCliCourseTest {
 
         @Test
         void shouldRejectDurationThatWouldCauseXpOverflow() {
+                BootcampService service = unexpectedCourseAdditionService();
+
+                for (String duration : List.of(
+                                "214748365",
+                                "2147483647")) {
+
+                        String result = runCli(
+                                        "7\n1\nJava Basics\nIntroduction\n"
+                                                        + duration + "\n0\n",
+                                        service);
+
+                        assertTrue(result.contains(
+                                        "Course duration exceeds the maximum supported hours"));
+
+                        assertFalse(result.contains("Course added successfully."));
+                        assertFalse(result.contains("Invalid option."));
+
+                        assertTrue(
+                                        service.findById(1L).orElseThrow()
+                                                        .getContents().isEmpty());
+
+                        assertTrue(result.contains("Goodbye!"));
+                }
+        }
+
+        @Test
+        void shouldAcceptMaximumSupportedCourseDuration() {
                 registerBootcamp();
 
                 String result = runCli(
-                                "7\n1\nJava Basics\nIntroduction\n214748365\n0\n",
+                                "7\n1\nJava Basics\nIntroduction\n214748364\n0\n",
                                 bootcampService);
 
-                assertTrue(result.contains(
-                                "Invalid bootcamp ID or course data."));
-
-                assertFalse(result.contains("Course added successfully."));
-
-                assertTrue(
-                                bootcampService.findById(1L).orElseThrow()
-                                                .getContents().isEmpty());
-
+                assertTrue(result.contains("Course added successfully."));
+                assertTrue(result.contains("Duration:    214748364 hours"));
+                assertTrue(result.contains("XP:          2147483640"));
+                assertFalse(result.contains("Invalid option."));
                 assertTrue(result.contains("Goodbye!"));
+
+                Bootcamp restored = bootcampService.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(1, restored.getContents().size());
+
+                Course course = assertInstanceOf(
+                                Course.class,
+                                restored.getContents().get(0));
+
+                assertEquals(1L, course.getId());
+                assertEquals(214_748_364, course.getDurationHours());
+                assertEquals(2_147_483_640, course.calculateXp());
         }
 
         @Test

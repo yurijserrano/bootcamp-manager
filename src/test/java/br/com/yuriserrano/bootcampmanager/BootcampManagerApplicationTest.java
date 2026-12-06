@@ -868,11 +868,14 @@ class BootcampManagerApplicationTest {
                                                                 "Bootcamp not found."))
                                                 .count());
 
+                assertFalse(result.contains(
+                                "Invalid bootcamp ID or course data."));
+
                 assertEquals(
                                 1L,
                                 result.lines()
                                                 .filter(line -> line.endsWith(
-                                                                "Invalid bootcamp ID or course data."))
+                                                                "Course duration exceeds the maximum supported hours"))
                                                 .count());
 
                 assertEquals(

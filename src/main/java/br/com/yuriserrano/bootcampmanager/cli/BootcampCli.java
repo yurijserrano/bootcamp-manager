@@ -532,8 +532,10 @@ public final class BootcampCli {
             return true;
         }
 
-        if (durationHours <= 0) {
-            output.println("Invalid course duration.");
+        try {
+            Course.validateDurationHours(durationHours);
+        } catch (IllegalArgumentException exception) {
+            output.println(exception.getMessage());
             return true;
         }
 

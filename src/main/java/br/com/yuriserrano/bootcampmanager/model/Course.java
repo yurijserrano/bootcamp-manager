@@ -25,16 +25,28 @@ public class Course extends Content {
     public Course(long id, String title, String description, int durationHours) {
         super(id, title, description);
 
+        validateDurationHours(durationHours);
+
+        this.durationHours = durationHours;
+    }
+
+    /**
+     * Validates whether a course duration is positive and can
+     * be used to calculate XP without integer overflow.
+     *
+     * @param durationHours the course duration in hours
+     * @throws IllegalArgumentException if the duration is invalid
+     */
+    public static void validateDurationHours(int durationHours) {
         if (durationHours <= 0) {
-            throw new IllegalArgumentException("Course duration must be positive");
+            throw new IllegalArgumentException(
+                    "Course duration must be positive");
         }
 
         if (durationHours > MAX_DURATION_HOURS) {
             throw new IllegalArgumentException(
                     "Course duration exceeds the maximum supported hours");
         }
-
-        this.durationHours = durationHours;
     }
 
     public int getDurationHours() {
