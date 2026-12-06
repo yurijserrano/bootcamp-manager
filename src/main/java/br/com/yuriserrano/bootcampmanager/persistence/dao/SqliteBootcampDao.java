@@ -10,6 +10,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongFunction;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Content;
@@ -514,6 +515,34 @@ public final class SqliteBootcampDao {
             String description,
             int durationHours) throws SQLException {
 
+        return addContent(
+                bootcampId,
+                id -> new Course(
+                        id,
+                        title,
+                        description,
+                        durationHours));
+    }
+
+    /**
+     * Creates and appends content to an existing bootcamp
+     * within a single write transaction.
+     *
+     * @param <T>            the content type
+     * @param bootcampId     the positive bootcamp identifier
+     * @param contentFactory the factory that creates content
+     *                       using its generated identifier
+     * @return the persisted content
+     * @throws IllegalArgumentException if the bootcamp does not exist
+     *                                  or the content data is invalid
+     * @throws IllegalStateException    if the catalog is locked or
+     *                                  content coordinates are exhausted
+     * @throws SQLException             if persistence fails
+     */
+    private <T extends Content> T addContent(
+            long bootcampId,
+            LongFunction<T> contentFactory) throws SQLException {
+
         if (bootcampId <= 0) {
             throw new IllegalArgumentException(
                     "Bootcamp ID must be positive");
@@ -528,13 +557,9 @@ public final class SqliteBootcampDao {
 
                 ContentCoordinates coordinates = nextContentCoordinates(connection, bootcampId);
 
-                Course course = new Course(
-                        coordinates.id(),
-                        title,
-                        description,
-                        durationHours);
+                T content = contentFactory.apply(coordinates.id());
 
-                bootcamp.addContent(course);
+                bootcamp.addContent(content);
 
                 try (PreparedStatement statement = connection.prepareStatement(INSERT_CONTENT_SQL)) {
 
@@ -542,17 +567,17 @@ public final class SqliteBootcampDao {
                             statement,
                             bootcampId,
                             coordinates.position(),
-                            course);
+                            content);
 
                     if (statement.executeUpdate() != 1) {
                         throw new SQLException(
-                                "Course insertion did not affect exactly one row");
+                                "Content insertion did not affect exactly one row");
                     }
                 }
 
                 connection.commit();
 
-                return course;
+                return content;
 
             } catch (SQLException | RuntimeException exception) {
                 try {
