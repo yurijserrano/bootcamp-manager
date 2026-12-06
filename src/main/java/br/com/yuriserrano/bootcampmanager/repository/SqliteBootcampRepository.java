@@ -11,6 +11,7 @@ import org.sqlite.SQLiteException;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
 
 /**
@@ -127,4 +128,29 @@ public final class SqliteBootcampRepository implements BootcampRepository {
                     exception);
         }
     }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public Mentorship addMentorship(
+            long bootcampId,
+            String title,
+            String description,
+            LocalDate date) {
+
+        try {
+            return dao.addMentorship(
+                    bootcampId,
+                    title,
+                    description,
+                    date);
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Failed to add mentorship to bootcamp",
+                    exception);
+        }
+    }
+
 }

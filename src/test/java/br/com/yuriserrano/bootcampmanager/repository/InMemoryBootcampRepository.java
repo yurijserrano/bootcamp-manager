@@ -7,10 +7,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.LongFunction;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Content;
 import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 
 /**
  * Stores bootcamps in memory and lists them in ascending ID order.
@@ -115,6 +117,51 @@ public final class InMemoryBootcampRepository
                         String description,
                         int durationHours) {
 
+                return addContent(
+                                bootcampId,
+                                id -> new Course(
+                                                id,
+                                                title,
+                                                description,
+                                                durationHours));
+        }
+
+        /**
+         * {@inheritDoc}
+         */
+        @Override
+        public Mentorship addMentorship(
+                        long bootcampId,
+                        String title,
+                        String description,
+                        LocalDate date) {
+
+                return addContent(
+                                bootcampId,
+                                id -> new Mentorship(
+                                                id,
+                                                title,
+                                                description,
+                                                date));
+        }
+
+        /**
+         * Creates and appends content to an existing in-memory bootcamp.
+         *
+         * @param <T>            the content type
+         * @param bootcampId     the positive bootcamp identifier
+         * @param contentFactory the factory that creates content
+         *                       using its generated identifier
+         * @return the stored content
+         * @throws IllegalArgumentException if the bootcamp does not exist
+         *                                  or the content data is invalid
+         * @throws IllegalStateException    if the catalog is locked
+         *                                  or content IDs are exhausted
+         */
+        private <T extends Content> T addContent(
+                        long bootcampId,
+                        LongFunction<T> contentFactory) {
+
                 if (bootcampId <= 0) {
                         throw new IllegalArgumentException(
                                         "Bootcamp ID must be positive");
@@ -135,14 +182,11 @@ public final class InMemoryBootcampRepository
                                         "Cannot generate another content ID");
                 }
 
-                Course course = new Course(
-                                lastId + 1,
-                                title,
-                                description,
-                                durationHours);
+                T content = contentFactory.apply(lastId + 1);
 
-                bootcamp.addContent(course);
+                bootcamp.addContent(content);
 
-                return course;
+                return content;
         }
+
 }

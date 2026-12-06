@@ -1,6 +1,7 @@
 package br.com.yuriserrano.bootcampmanager.repository;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -97,6 +98,155 @@ class InMemoryBootcampRepositoryTest {
                                                 END_DATE));
 
                 assertEquals(1, repository.findAll().size());
+        }
+
+        @Test
+        void shouldAppendMentorshipsWithIndependentIdsPerBootcamp() {
+
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                repository.insert(new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE));
+
+                repository.insert(new Bootcamp(
+                                2L, "Spring Boot", "Backend Training",
+                                START_DATE, END_DATE));
+
+                LocalDate date = START_DATE.plusDays(10);
+
+                Mentorship first = repository.addMentorship(
+                                1L, " Career Guidance ", " Career mentoring ", date);
+
+                Course course = repository.addCourse(
+                                1L, "Java Basics", "Introduction", 8);
+
+                Mentorship second = repository.addMentorship(
+                                1L, "Code Review", "Review exercises", date);
+
+                Mentorship independent = repository.addMentorship(
+                                2L, "Spring Q&A", "Spring mentoring", date);
+
+                assertEquals(1L, first.getId());
+                assertEquals(2L, course.getId());
+                assertEquals(3L, second.getId());
+                assertEquals(1L, independent.getId());
+
+                List<Content> contents = repository.findById(1L)
+                                .orElseThrow()
+                                .getContents();
+
+                assertEquals(
+                                List.of(1L, 2L, 3L),
+                                contents.stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                Mentorship restored = assertInstanceOf(
+                                Mentorship.class, contents.get(0));
+
+                assertEquals("Career Guidance", restored.getTitle());
+                assertEquals("Career mentoring", restored.getDescription());
+                assertEquals(date, restored.getDate());
+                assertEquals(30, restored.calculateXp());
+
+                assertInstanceOf(Course.class, contents.get(1));
+                assertInstanceOf(Mentorship.class, contents.get(2));
+
+                assertEquals(
+                                List.of(1L),
+                                repository.findById(2L).orElseThrow()
+                                                .getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+        }
+
+        @Test
+        void shouldRejectInvalidMentorshipWithoutConsumingId() {
+
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                repository.insert(new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE));
+
+                LocalDate date = START_DATE.plusDays(10);
+
+                for (long bootcampId : List.of(-1L, 0L, 999L)) {
+                        assertThrows(
+                                        IllegalArgumentException.class,
+                                        () -> repository.addMentorship(
+                                                        bootcampId,
+                                                        "Career Guidance",
+                                                        "Career mentoring",
+                                                        date));
+                }
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addMentorship(
+                                                1L, " ", "Career mentoring", date));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addMentorship(
+                                                1L, "Career Guidance", " ", date));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addMentorship(
+                                                1L, "Career Guidance", "Career mentoring", null));
+
+                assertTrue(
+                                repository.findById(1L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                Mentorship valid = repository.addMentorship(
+                                1L, "Career Guidance", "Career mentoring", date);
+
+                assertEquals(1L, valid.getId());
+        }
+
+        @Test
+        void shouldRejectMentorshipAdditionToLockedCatalog() {
+
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE);
+
+                bootcamp.addContent(new Course(
+                                1L, "Java Basics", "Introduction", 8));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                START_DATE.plusDays(10)));
+
+                assertEquals(
+                                "Cannot add content after enrollment has started",
+                                exception.getMessage());
+
+                Bootcamp restored = repository.findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+
+                Course existing = assertInstanceOf(
+                                Course.class, restored.getContents().get(0));
+
+                assertEquals(1L, existing.getId());
+                assertEquals("Java Basics", existing.getTitle());
+                assertEquals(8, existing.getDurationHours());
         }
 
         @Test

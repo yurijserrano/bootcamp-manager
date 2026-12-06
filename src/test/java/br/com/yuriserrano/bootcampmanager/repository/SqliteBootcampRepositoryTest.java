@@ -17,6 +17,7 @@ import org.sqlite.SQLiteException;
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Content;
 import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
@@ -254,6 +255,165 @@ class SqliteBootcampRepositoryTest {
                 IllegalStateException exception = assertThrows(
                                 IllegalStateException.class,
                                 () -> repository.insert(bootcamp));
+
+                assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
+        }
+
+        @Test
+        void shouldPersistAddedMentorshipsAcrossRepositoryInstances()
+                        throws Exception {
+
+                BootcampRepository repository = createMigratedRepository();
+
+                repository.insert(new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE));
+
+                LocalDate firstDate = START_DATE.plusDays(10);
+                LocalDate secondDate = START_DATE.plusDays(20);
+
+                Mentorship first = repository.addMentorship(
+                                1L, " Career Guidance ", " Career mentoring ", firstDate);
+
+                BootcampRepository reopened = createRepository();
+
+                Course course = reopened.addCourse(
+                                1L, "Java Basics", "Introduction", 8);
+
+                Mentorship second = reopened.addMentorship(
+                                1L, "Code Review", "Review exercises", secondDate);
+
+                assertEquals(1L, first.getId());
+                assertEquals(2L, course.getId());
+                assertEquals(3L, second.getId());
+
+                Bootcamp restored = createRepository()
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L, 2L, 3L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                Mentorship restoredFirst = assertInstanceOf(
+                                Mentorship.class, restored.getContents().get(0));
+
+                Course restoredCourse = assertInstanceOf(
+                                Course.class, restored.getContents().get(1));
+
+                Mentorship restoredSecond = assertInstanceOf(
+                                Mentorship.class, restored.getContents().get(2));
+
+                assertEquals("Career Guidance", restoredFirst.getTitle());
+                assertEquals("Career mentoring", restoredFirst.getDescription());
+                assertEquals(firstDate, restoredFirst.getDate());
+                assertEquals(30, restoredFirst.calculateXp());
+
+                assertEquals("Java Basics", restoredCourse.getTitle());
+                assertEquals(8, restoredCourse.getDurationHours());
+                assertEquals(80, restoredCourse.calculateXp());
+
+                assertEquals("Code Review", restoredSecond.getTitle());
+                assertEquals("Review exercises", restoredSecond.getDescription());
+                assertEquals(secondDate, restoredSecond.getDate());
+                assertEquals(30, restoredSecond.calculateXp());
+        }
+
+        @Test
+        void shouldPreserveInvalidMentorshipAdditionExceptions()
+                        throws Exception {
+
+                BootcampRepository repository = createMigratedRepository();
+
+                repository.insert(new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE));
+
+                LocalDate date = START_DATE.plusDays(10);
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addMentorship(
+                                                999L, "Career Guidance", "Career mentoring", date));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> repository.addMentorship(
+                                                1L, "Career Guidance", "Career mentoring", null));
+
+                assertTrue(
+                                createRepository().findById(1L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                Mentorship valid = repository.addMentorship(
+                                1L, "Career Guidance", "Career mentoring", date);
+
+                assertEquals(1L, valid.getId());
+        }
+
+        @Test
+        void shouldPreserveLockedCatalogValidationForMentorships()
+                        throws Exception {
+
+                BootcampRepository repository = createMigratedRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L, "Java Developer", "Java Training",
+                                START_DATE, END_DATE);
+
+                bootcamp.addContent(new Course(
+                                1L, "Java Basics", "Introduction", 8));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                START_DATE.plusDays(10)));
+
+                assertEquals(
+                                "Cannot add content after enrollment has started",
+                                exception.getMessage());
+
+                Bootcamp restored = createRepository()
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+
+                assertEquals(
+                                List.of(1L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+        }
+
+        @Test
+        void shouldWrapMentorshipAdditionSqlFailures() {
+
+                // The database schema has not been migrated.
+                BootcampRepository repository = createRepository();
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> repository.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                START_DATE.plusDays(10)));
+
+                assertEquals(
+                                "Failed to add mentorship to bootcamp",
+                                exception.getMessage());
 
                 assertInstanceOf(
                                 SQLException.class,
