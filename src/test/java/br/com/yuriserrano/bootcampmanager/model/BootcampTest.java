@@ -97,6 +97,154 @@ class BootcampTest {
         }
 
         @Test
+        void shouldReturnZeroAvailableXpForEmptyCatalog() {
+                Bootcamp bootcamp = createBootcamp();
+
+                assertEquals(0L, bootcamp.getTotalAvailableXp());
+        }
+
+        @Test
+        void shouldCalculateAvailableXpForCourses() {
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                bootcamp.addContent(new Course(
+                                2L,
+                                "Java OOP",
+                                "Object-oriented programming",
+                                12));
+
+                assertEquals(200L, bootcamp.getTotalAvailableXp());
+        }
+
+        @Test
+        void shouldCalculateAvailableXpForMentorships() {
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                START_DATE));
+
+                bootcamp.addContent(new Mentorship(
+                                2L,
+                                "Code Review",
+                                "Review exercises",
+                                END_DATE));
+
+                assertEquals(60L, bootcamp.getTotalAvailableXp());
+        }
+
+        @Test
+        void shouldCalculateAvailableXpForMixedCatalog() {
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                bootcamp.addContent(new Mentorship(
+                                2L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                START_DATE));
+
+                bootcamp.addContent(new Course(
+                                3L,
+                                "Java OOP",
+                                "Object-oriented programming",
+                                12));
+
+                assertEquals(230L, bootcamp.getTotalAvailableXp());
+        }
+
+        @Test
+        void shouldPreserveAvailableXpWhenCatalogIsLocked() {
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                bootcamp.addContent(new Mentorship(
+                                2L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                START_DATE));
+
+                assertEquals(110L, bootcamp.getTotalAvailableXp());
+
+                bootcamp.lockContents();
+
+                assertTrue(bootcamp.isContentsLocked());
+                assertEquals(110L, bootcamp.getTotalAvailableXp());
+        }
+
+        @Test
+        void shouldCalculateAvailableXpBeyondIntegerMaxValue() {
+                Bootcamp bootcamp = createBootcamp();
+
+                int maximumDuration = Integer.MAX_VALUE / 10;
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Fundamentals",
+                                "Java fundamentals training",
+                                maximumDuration));
+
+                bootcamp.addContent(new Course(
+                                2L,
+                                "Advanced Java",
+                                "Advanced Java training",
+                                maximumDuration));
+
+                assertEquals(
+                                4_294_967_280L,
+                                bootcamp.getTotalAvailableXp());
+        }
+
+        @Test
+        void shouldUpdateAvailableXpAsContentsAreAdded() {
+                Bootcamp bootcamp = createBootcamp();
+
+                assertEquals(0L, bootcamp.getTotalAvailableXp());
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                assertEquals(80L, bootcamp.getTotalAvailableXp());
+
+                bootcamp.addContent(new Mentorship(
+                                2L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                START_DATE));
+
+                assertEquals(110L, bootcamp.getTotalAvailableXp());
+
+                bootcamp.addContent(new Course(
+                                3L,
+                                "Java OOP",
+                                "Object-oriented programming",
+                                12));
+
+                assertEquals(230L, bootcamp.getTotalAvailableXp());
+        }
+
+        @Test
         void shouldPreserveContentInsertionOrder() {
                 Bootcamp bootcamp = createBootcamp();
 

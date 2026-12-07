@@ -173,6 +173,18 @@ public class Bootcamp {
     }
 
     /**
+     * Returns the total experience points available in this bootcamp's
+     * content catalog.
+     *
+     * @return the total available experience points
+     */
+    public long getTotalAvailableXp() {
+        return contents.values().stream()
+                .mapToLong(Content::calculateXp)
+                .sum();
+    }
+
+    /**
      * Permanently locks the content catalog against further additions.
      * Subsequent calls have no additional effect.
      */
