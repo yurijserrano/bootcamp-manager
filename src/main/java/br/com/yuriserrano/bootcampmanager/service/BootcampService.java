@@ -10,6 +10,7 @@ import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.repository.BootcampRepository;
 
 /**
@@ -145,5 +146,32 @@ public class BootcampService {
                                 title,
                                 description,
                                 durationHours);
+        }
+
+        /**
+         * Adds a mentorship to the catalog of a registered bootcamp.
+         *
+         * @param bootcampId  the positive bootcamp identifier
+         * @param title       the mentorship title
+         * @param description the mentorship description
+         * @param date        the mentorship date
+         * @return the registered mentorship with its assigned ID
+         * @throws IllegalArgumentException if the bootcamp does not exist
+         *                                  or the supplied arguments are invalid
+         * @throws IllegalStateException    if the catalog is locked,
+         *                                  content coordinates are exhausted,
+         *                                  or persistence fails
+         */
+        public Mentorship addMentorship(
+                        long bootcampId,
+                        String title,
+                        String description,
+                        LocalDate date) {
+
+                return repository.addMentorship(
+                                bootcampId,
+                                title,
+                                description,
+                                date);
         }
 }

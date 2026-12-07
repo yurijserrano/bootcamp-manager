@@ -1,6 +1,7 @@
 package br.com.yuriserrano.bootcampmanager.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -14,6 +15,7 @@ import java.util.List;
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Content;
 import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.repository.BootcampRepository;
 import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
 
@@ -320,6 +322,173 @@ class BootcampServiceTest {
 
                 Bootcamp restored = injectedService
                                 .findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+
+                assertEquals(
+                                List.of(1L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+        }
+
+        @Test
+        void shouldAddMentorshipsToRegisteredBootcamp() {
+
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+                service.scheduleBootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                LocalDate firstDate = startDate.plusDays(10);
+                LocalDate secondDate = startDate.plusDays(20);
+
+                Mentorship first = service.addMentorship(
+                                1L,
+                                " Career Guidance ",
+                                " Career mentoring ",
+                                firstDate);
+
+                Course course = service.addCourse(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8);
+
+                Mentorship second = service.addMentorship(
+                                1L,
+                                "Code Review",
+                                "Review exercises",
+                                secondDate);
+
+                assertEquals(1L, first.getId());
+                assertEquals("Career Guidance", first.getTitle());
+                assertEquals("Career mentoring", first.getDescription());
+                assertEquals(firstDate, first.getDate());
+                assertEquals(30, first.calculateXp());
+
+                assertEquals(2L, course.getId());
+                assertEquals(80, course.calculateXp());
+
+                assertEquals(3L, second.getId());
+                assertEquals(secondDate, second.getDate());
+                assertEquals(30, second.calculateXp());
+
+                Bootcamp restored = service.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L, 2L, 3L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(
+                                List.of(
+                                                "Career Guidance",
+                                                "Java Basics",
+                                                "Code Review"),
+                                restored.getContents().stream()
+                                                .map(Content::getTitle)
+                                                .toList());
+
+                assertInstanceOf(
+                                Mentorship.class,
+                                restored.getContents().get(0));
+
+                assertInstanceOf(
+                                Course.class,
+                                restored.getContents().get(1));
+
+                assertInstanceOf(
+                                Mentorship.class,
+                                restored.getContents().get(2));
+        }
+
+        @Test
+        void shouldRejectInvalidMentorshipAdditionWithoutChangingCatalog() {
+
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+                LocalDate date = startDate.plusDays(10);
+
+                service.scheduleBootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.addMentorship(
+                                                999L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                date));
+
+                assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                null));
+
+                assertTrue(
+                                service.findById(1L).orElseThrow()
+                                                .getContents().isEmpty());
+
+                Mentorship valid = service.addMentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                date);
+
+                assertEquals(1L, valid.getId());
+                assertEquals(date, valid.getDate());
+        }
+
+        @Test
+        void shouldRejectMentorshipAdditionToLockedCatalog() {
+
+                LocalDate startDate = LocalDate.of(2026, 12, 1);
+
+                BootcampRepository repository = new InMemoryBootcampRepository();
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusDays(30));
+
+                bootcamp.addContent(new Course(
+                                1L, "Java Basics", "Introduction", 8));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                BootcampService injectedService = new BootcampService(FIXED_CLOCK, repository);
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> injectedService.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                startDate.plusDays(10)));
+
+                assertEquals(
+                                "Cannot add content after enrollment has started",
+                                exception.getMessage());
+
+                Bootcamp restored = injectedService.findById(1L)
                                 .orElseThrow();
 
                 assertTrue(restored.isContentsLocked());
