@@ -335,7 +335,16 @@ public final class SqliteBootcampDao {
                                         + kind);
                     };
 
-                    bootcamp.addContent(content);
+                    try {
+                        bootcamp.addContent(content);
+
+                    } catch (IllegalArgumentException exception) {
+                        throw new SQLException(
+                                "Invalid persisted content data. "
+                                        + "Bootcamp ID: " + id
+                                        + ", content ID: " + contentId,
+                                exception);
+                    }
 
                 } while (results.next());
 

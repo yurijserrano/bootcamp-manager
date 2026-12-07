@@ -922,6 +922,195 @@ class SqliteBootcampContentDaoTest {
                 assertEquals(List.of(0L, 1L), findPositions(1L));
         }
 
+        @Test
+        void shouldRejectPersistedMentorshipOutsideBootcampPeriod()
+                        throws SQLException {
+
+                Bootcamp bootcamp = createBootcamp(1L);
+
+                dao.insert(bootcamp);
+
+                dao.addMentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                bootcamp.getStartDate());
+
+                List<LocalDate> invalidDates = List.of(
+                                bootcamp.getStartDate().minusDays(1),
+                                bootcamp.getEndDate().plusDays(1));
+
+                String sql = """
+                                UPDATE contents
+                                SET mentorship_date = ?
+                                WHERE bootcamp_id = 1 AND id = 1
+                                """;
+
+                try (Connection connection = factory.openConnection();
+                                PreparedStatement statement = connection.prepareStatement(sql)) {
+
+                        for (LocalDate invalidDate : invalidDates) {
+                                statement.setString(1, invalidDate.toString());
+
+                                assertEquals(1, statement.executeUpdate());
+
+                                SQLException exception = assertThrows(
+                                                SQLException.class,
+                                                () -> dao.findById(1L));
+
+                                assertTrue(exception.getMessage().contains(
+                                                "Invalid persisted content data"));
+
+                                assertTrue(exception.getMessage().contains(
+                                                "Bootcamp ID: 1, content ID: 1"));
+
+                                IllegalArgumentException cause = assertInstanceOf(
+                                                IllegalArgumentException.class,
+                                                exception.getCause());
+
+                                assertEquals(
+                                                "Mentorship date must be within the bootcamp period",
+                                                cause.getMessage());
+
+                                assertThrows(
+                                                SQLException.class,
+                                                dao::findAllById);
+                        }
+                }
+        }
+
+        @Test
+        void shouldRejectContentAdditionWhenPersistedMentorshipIsOutsideBootcampPeriod()
+                        throws SQLException {
+
+                Bootcamp bootcamp = createBootcamp(1L);
+
+                dao.insert(bootcamp);
+
+                dao.addCourse(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8);
+
+                dao.addMentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                bootcamp.getStartDate());
+
+                executeSql("""
+                                UPDATE contents
+                                SET mentorship_date = '1900-01-01'
+                                WHERE bootcamp_id = 1 AND id = 2
+                                """);
+
+                SQLException courseFailure = assertThrows(
+                                SQLException.class,
+                                () -> dao.addCourse(
+                                                1L,
+                                                "Java OOP",
+                                                "Object-oriented programming",
+                                                12));
+
+                SQLException mentorshipFailure = assertThrows(
+                                SQLException.class,
+                                () -> dao.addMentorship(
+                                                1L,
+                                                "Code Review",
+                                                "Review exercises",
+                                                bootcamp.getStartDate()));
+
+                assertInstanceOf(
+                                IllegalArgumentException.class,
+                                courseFailure.getCause());
+
+                assertInstanceOf(
+                                IllegalArgumentException.class,
+                                mentorshipFailure.getCause());
+
+                assertEquals(List.of(0L, 1L), findPositions(1L));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT id, kind, mentorship_date
+                                                FROM contents
+                                                WHERE bootcamp_id = 1
+                                                ORDER BY position
+                                                """)) {
+
+                        assertTrue(results.next());
+                        assertEquals(1L, results.getLong("id"));
+                        assertEquals("COURSE", results.getString("kind"));
+
+                        assertTrue(results.next());
+                        assertEquals(2L, results.getLong("id"));
+                        assertEquals("MENTORSHIP", results.getString("kind"));
+                        assertEquals(
+                                        "1900-01-01",
+                                        results.getString("mentorship_date"));
+
+                        assertFalse(results.next());
+                }
+        }
+
+        @Test
+        void shouldRejectMentorshipOutsideBootcampPeriodWithoutConsumingId()
+                        throws SQLException {
+
+                Bootcamp bootcamp = createBootcamp(1L);
+
+                dao.insert(bootcamp);
+
+                dao.addCourse(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8);
+
+                List<LocalDate> invalidDates = List.of(
+                                bootcamp.getStartDate().minusDays(1),
+                                bootcamp.getEndDate().plusDays(1));
+
+                for (LocalDate invalidDate : invalidDates) {
+                        IllegalArgumentException exception = assertThrows(
+                                        IllegalArgumentException.class,
+                                        () -> dao.addMentorship(
+                                                        1L,
+                                                        "Career Guidance",
+                                                        "Career mentoring",
+                                                        invalidDate));
+
+                        assertEquals(
+                                        "Mentorship date must be within the bootcamp period",
+                                        exception.getMessage());
+                }
+
+                Bootcamp restored = dao.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(List.of(0L), findPositions(1L));
+
+                Mentorship valid = dao.addMentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                bootcamp.getEndDate());
+
+                assertEquals(2L, valid.getId());
+                assertEquals(bootcamp.getEndDate(), valid.getDate());
+                assertEquals(30, valid.calculateXp());
+
+                assertEquals(List.of(0L, 1L), findPositions(1L));
+        }
+
         private static Bootcamp createBootcamp(long id) {
                 return new Bootcamp(
                                 id,

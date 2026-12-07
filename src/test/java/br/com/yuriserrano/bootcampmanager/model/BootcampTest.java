@@ -12,160 +12,288 @@ import org.junit.jupiter.api.Test;
 
 class BootcampTest {
 
-    private static final LocalDate START_DATE = LocalDate.of(2026, 11, 14);
-    private static final LocalDate END_DATE = LocalDate.of(2026, 12, 14);
+        private static final LocalDate START_DATE = LocalDate.of(2026, 11, 14);
+        private static final LocalDate END_DATE = LocalDate.of(2026, 12, 14);
 
-    private Bootcamp createBootcamp() {
-        return new Bootcamp(
-                1L, "Java Developer", "Java Training", START_DATE, END_DATE);
-    }
+        private Bootcamp createBootcamp() {
+                return new Bootcamp(
+                                1L, "Java Developer", "Java Training", START_DATE, END_DATE);
+        }
 
-    @Test
-    void shouldCreateBootcampWithValidData() {
-        Bootcamp bootcamp = new Bootcamp(
-                42L, "  Java Developer  ", "  Java training  ",
-                START_DATE, END_DATE);
+        @Test
+        void shouldCreateBootcampWithValidData() {
+                Bootcamp bootcamp = new Bootcamp(
+                                42L, "  Java Developer  ", "  Java training  ",
+                                START_DATE, END_DATE);
 
-        assertEquals(42L, bootcamp.getId());
-        assertEquals("Java Developer", bootcamp.getName());
-        assertEquals("Java training", bootcamp.getDescription());
-        assertEquals(START_DATE, bootcamp.getStartDate());
-        assertEquals(END_DATE, bootcamp.getEndDate());
-    }
+                assertEquals(42L, bootcamp.getId());
+                assertEquals("Java Developer", bootcamp.getName());
+                assertEquals("Java training", bootcamp.getDescription());
+                assertEquals(START_DATE, bootcamp.getStartDate());
+                assertEquals(END_DATE, bootcamp.getEndDate());
+        }
 
-    @Test
-    void shouldRejectNonPositiveId() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(0L, "Java", "Training", START_DATE, END_DATE));
+        @Test
+        void shouldRejectNonPositiveId() {
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(0L, "Java", "Training", START_DATE, END_DATE));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(-1L, "Java", "Training", START_DATE, END_DATE));
-    }
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(-1L, "Java", "Training", START_DATE, END_DATE));
+        }
 
-    @Test
-    void shouldRejectNullOrBlankName() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, null, "Training", START_DATE, END_DATE));
+        @Test
+        void shouldRejectNullOrBlankName() {
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, null, "Training", START_DATE, END_DATE));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, "", "Training", START_DATE, END_DATE));
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, "", "Training", START_DATE, END_DATE));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, "  ", "Training", START_DATE, END_DATE));
-    }
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, "  ", "Training", START_DATE, END_DATE));
+        }
 
-    @Test
-    void shouldRejectNullOrBlankDescription() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, "Java", null, START_DATE, END_DATE));
+        @Test
+        void shouldRejectNullOrBlankDescription() {
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, "Java", null, START_DATE, END_DATE));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, "Java", "", START_DATE, END_DATE));
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, "Java", "", START_DATE, END_DATE));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, "Java", "  ", START_DATE, END_DATE));
-    }
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, "Java", "  ", START_DATE, END_DATE));
+        }
 
-    @Test
-    void shouldRejectNullDates() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, "Java", "Training", null, END_DATE));
+        @Test
+        void shouldRejectNullDates() {
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, "Java", "Training", null, END_DATE));
 
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, "Java", "Training", START_DATE, null));
-    }
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, "Java", "Training", START_DATE, null));
+        }
 
-    @Test
-    void shouldRejectEndDateBeforeStartDate() {
-        assertThrows(IllegalArgumentException.class,
-                () -> new Bootcamp(1L, "Java", "Training", END_DATE, START_DATE));
-    }
+        @Test
+        void shouldRejectEndDateBeforeStartDate() {
+                assertThrows(IllegalArgumentException.class,
+                                () -> new Bootcamp(1L, "Java", "Training", END_DATE, START_DATE));
+        }
 
-    @Test
-    void shouldAllowSameStartAndEndDate() {
-        Bootcamp bootcamp = new Bootcamp(
-                1L, "Java", "One-day training", START_DATE, START_DATE);
+        @Test
+        void shouldAllowSameStartAndEndDate() {
+                Bootcamp bootcamp = new Bootcamp(
+                                1L, "Java", "One-day training", START_DATE, START_DATE);
 
-        assertEquals(START_DATE, bootcamp.getEndDate());
-    }
+                assertEquals(START_DATE, bootcamp.getEndDate());
+        }
 
-    @Test
-    void shouldStartWithNoContents() {
-        Bootcamp bootcamp = createBootcamp();
+        @Test
+        void shouldStartWithNoContents() {
+                Bootcamp bootcamp = createBootcamp();
 
-        assertTrue(bootcamp.getContents().isEmpty());
-    }
+                assertTrue(bootcamp.getContents().isEmpty());
+        }
 
-    @Test
-    void shouldPreserveContentInsertionOrder() {
-        Bootcamp bootcamp = createBootcamp();
+        @Test
+        void shouldPreserveContentInsertionOrder() {
+                Bootcamp bootcamp = createBootcamp();
 
-        Course course = new Course(
-                10L, "Java", "Java Fundamentals", 8);
+                Course course = new Course(
+                                10L, "Java", "Java Fundamentals", 8);
 
-        Mentorship mentorship = new Mentorship(
-                20L, "Java Mentorship", "Java Q&A", START_DATE);
+                Mentorship mentorship = new Mentorship(
+                                20L, "Java Mentorship", "Java Q&A", START_DATE);
 
-        bootcamp.addContent(course);
-        bootcamp.addContent(mentorship);
+                bootcamp.addContent(course);
+                bootcamp.addContent(mentorship);
 
-        assertEquals(
-                List.of(course, mentorship),
-                bootcamp.getContents());
-    }
+                assertEquals(
+                                List.of(course, mentorship),
+                                bootcamp.getContents());
+        }
 
-    @Test
-    void shouldRejectNullContent() {
-        Bootcamp bootcamp = createBootcamp();
+        @Test
+        void shouldRejectMentorshipBeforeBootcampStartDate() {
+                Bootcamp bootcamp = createBootcamp();
 
-        assertThrows(IllegalArgumentException.class,
-                () -> bootcamp.addContent(null));
-    }
+                Course existing = new Course(
+                                1L, "Java Basics", "Introduction to Java", 8);
 
-    @Test
-    void shouldRejectDuplicateContentId() {
-        Bootcamp bootcamp = createBootcamp();
+                bootcamp.addContent(existing);
 
-        Course course = new Course(
-                10L, "Java", "Java Fundamentals", 8);
+                Mentorship mentorship = new Mentorship(
+                                2L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                START_DATE.minusDays(1));
 
-        Mentorship mentorship = new Mentorship(
-                10L, "Java Mentorship", "Java Q&A", START_DATE);
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> bootcamp.addContent(mentorship));
 
-        bootcamp.addContent(course);
+                assertEquals(
+                                "Mentorship date must be within the bootcamp period",
+                                exception.getMessage());
 
-        assertThrows(IllegalArgumentException.class,
-                () -> bootcamp.addContent(mentorship));
+                assertEquals(List.of(existing), bootcamp.getContents());
+        }
 
-        assertEquals(List.of(course), bootcamp.getContents());
-    }
+        @Test
+        void shouldRejectMentorshipAfterBootcampEndDate() {
+                Bootcamp bootcamp = createBootcamp();
 
-    @Test
-    void shouldReturnUnmodifiableContentSnapshot() {
-        Bootcamp bootcamp = createBootcamp();
+                Course existing = new Course(
+                                1L, "Java Basics", "Introduction to Java", 8);
 
-        List<Content> snapshot = bootcamp.getContents();
+                bootcamp.addContent(existing);
 
-        Course course = new Course(
-                10L, "Java", "Java Fundamentals", 8);
+                Mentorship mentorship = new Mentorship(
+                                2L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                END_DATE.plusDays(1));
 
-        assertThrows(UnsupportedOperationException.class,
-                () -> snapshot.add(course));
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> bootcamp.addContent(mentorship));
 
-        bootcamp.addContent(course);
+                assertEquals(
+                                "Mentorship date must be within the bootcamp period",
+                                exception.getMessage());
 
-        assertTrue(snapshot.isEmpty());
-        assertEquals(List.of(course), bootcamp.getContents());
-    }
+                assertEquals(List.of(existing), bootcamp.getContents());
+        }
 
-    @Test
-    void shouldExposeContentCatalogLockState() {
-        Bootcamp bootcamp = createBootcamp();
+        @Test
+        void shouldAllowMentorshipOnBootcampStartDate() {
+                Bootcamp bootcamp = createBootcamp();
 
-        assertFalse(bootcamp.isContentsLocked());
+                Mentorship mentorship = new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                START_DATE);
 
-        bootcamp.lockContents();
+                bootcamp.addContent(mentorship);
 
-        assertTrue(bootcamp.isContentsLocked());
-    }
+                assertEquals(List.of(mentorship), bootcamp.getContents());
+        }
+
+        @Test
+        void shouldAllowMentorshipWithinBootcampPeriod() {
+                Bootcamp bootcamp = createBootcamp();
+
+                LocalDate date = START_DATE.plusDays(10);
+
+                Mentorship first = new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                date);
+
+                Mentorship second = new Mentorship(
+                                2L,
+                                "Code Review",
+                                "Review exercises",
+                                date);
+
+                bootcamp.addContent(first);
+                bootcamp.addContent(second);
+
+                assertEquals(
+                                List.of(first, second),
+                                bootcamp.getContents());
+        }
+
+        @Test
+        void shouldAllowMentorshipOnBootcampEndDate() {
+                Bootcamp bootcamp = createBootcamp();
+
+                Mentorship mentorship = new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                END_DATE);
+
+                bootcamp.addContent(mentorship);
+
+                assertEquals(List.of(mentorship), bootcamp.getContents());
+        }
+
+        @Test
+        void shouldAllowMentorshipInSingleDayBootcamp() {
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Workshop",
+                                "One-day training",
+                                START_DATE,
+                                START_DATE);
+
+                Mentorship mentorship = new Mentorship(
+                                1L,
+                                "Java Q&A",
+                                "Java mentoring",
+                                START_DATE);
+
+                bootcamp.addContent(mentorship);
+
+                assertEquals(List.of(mentorship), bootcamp.getContents());
+        }
+
+        @Test
+        void shouldRejectNullContent() {
+                Bootcamp bootcamp = createBootcamp();
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> bootcamp.addContent(null));
+        }
+
+        @Test
+        void shouldRejectDuplicateContentId() {
+                Bootcamp bootcamp = createBootcamp();
+
+                Course course = new Course(
+                                10L, "Java", "Java Fundamentals", 8);
+
+                Mentorship mentorship = new Mentorship(
+                                10L, "Java Mentorship", "Java Q&A", START_DATE);
+
+                bootcamp.addContent(course);
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> bootcamp.addContent(mentorship));
+
+                assertEquals(List.of(course), bootcamp.getContents());
+        }
+
+        @Test
+        void shouldReturnUnmodifiableContentSnapshot() {
+                Bootcamp bootcamp = createBootcamp();
+
+                List<Content> snapshot = bootcamp.getContents();
+
+                Course course = new Course(
+                                10L, "Java", "Java Fundamentals", 8);
+
+                assertThrows(UnsupportedOperationException.class,
+                                () -> snapshot.add(course));
+
+                bootcamp.addContent(course);
+
+                assertTrue(snapshot.isEmpty());
+                assertEquals(List.of(course), bootcamp.getContents());
+        }
+
+        @Test
+        void shouldExposeContentCatalogLockState() {
+                Bootcamp bootcamp = createBootcamp();
+
+                assertFalse(bootcamp.isContentsLocked());
+
+                bootcamp.lockContents();
+
+                assertTrue(bootcamp.isContentsLocked());
+        }
 }

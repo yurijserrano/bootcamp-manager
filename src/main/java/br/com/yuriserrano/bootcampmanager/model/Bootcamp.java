@@ -117,8 +117,10 @@ public class Bootcamp {
      * Adds a {@link Content} item to this bootcamp.
      *
      * @param content the content to add
-     * @throws IllegalArgumentException if content is null or its ID
-     *                                  is already registered in this bootcamp
+     * @throws IllegalArgumentException if content is null, its ID
+     *                                  is already registered in this bootcamp,
+     *                                  or its mentorship date is outside
+     *                                  the bootcamp period
      * @throws IllegalStateException    if the content catalog is locked
      */
     public void addContent(Content content) {
@@ -129,6 +131,15 @@ public class Bootcamp {
 
         if (content == null) {
             throw new IllegalArgumentException("Content cannot be null");
+        }
+
+        if (content instanceof Mentorship mentorship) {
+            LocalDate date = mentorship.getDate();
+
+            if (date.isBefore(startDate) || date.isAfter(endDate)) {
+                throw new IllegalArgumentException(
+                        "Mentorship date must be within the bootcamp period");
+            }
         }
 
         if (contents.putIfAbsent(content.getId(), content) != null) {
