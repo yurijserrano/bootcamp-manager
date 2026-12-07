@@ -115,6 +115,39 @@ class BootcampTest {
         }
 
         @Test
+        void shouldValidateMentorshipDateIndependently() {
+                Bootcamp bootcamp = createBootcamp();
+
+                bootcamp.validateMentorshipDate(START_DATE);
+                bootcamp.validateMentorshipDate(START_DATE.plusDays(10));
+                bootcamp.validateMentorshipDate(END_DATE);
+
+                IllegalArgumentException nullDate = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> bootcamp.validateMentorshipDate(null));
+
+                assertEquals(
+                                "Mentorship date cannot be null",
+                                nullDate.getMessage());
+
+                for (LocalDate invalidDate : List.of(
+                                START_DATE.minusDays(1),
+                                END_DATE.plusDays(1))) {
+
+                        IllegalArgumentException exception = assertThrows(
+                                        IllegalArgumentException.class,
+                                        () -> bootcamp.validateMentorshipDate(invalidDate));
+
+                        assertEquals(
+                                        "Mentorship date must be within the bootcamp period",
+                                        exception.getMessage());
+                }
+
+                assertTrue(bootcamp.getContents().isEmpty());
+                assertFalse(bootcamp.isContentsLocked());
+        }
+
+        @Test
         void shouldRejectMentorshipBeforeBootcampStartDate() {
                 Bootcamp bootcamp = createBootcamp();
 

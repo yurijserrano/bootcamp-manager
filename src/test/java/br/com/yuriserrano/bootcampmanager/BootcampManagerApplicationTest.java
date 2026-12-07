@@ -993,6 +993,378 @@ class BootcampManagerApplicationTest {
         }
 
         @Test
+        void shouldPersistMentorshipsAcrossApplicationRestarts()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "mentorship-registration-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+                LocalDate endDate = LocalDate.of(2027, 3, 10);
+
+                repository.insert(new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                endDate));
+
+                StringWriter firstOutput = new StringWriter();
+                StringWriter firstErrors = new StringWriter();
+
+                int firstExitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("""
+                                                8
+                                                1
+                                                Career Guidance
+                                                Career mentoring
+                                                2027-02-30
+                                                8
+                                                1
+                                                Career Guidance
+                                                Career mentoring
+                                                2027-01-09
+                                                8
+                                                1
+                                                Career Guidance
+                                                Career mentoring
+                                                2027-03-11
+                                                8
+                                                1
+                                                 Career Guidance
+                                                 Career mentoring
+                                                2027-01-10
+                                                0
+                                                """),
+                                firstOutput,
+                                firstErrors);
+
+                String firstResult = firstOutput.toString();
+
+                assertEquals(0, firstExitCode);
+                assertTrue(firstErrors.toString().isEmpty());
+
+                assertTrue(firstResult.contains(
+                                "Invalid mentorship date."));
+
+                assertEquals(
+                                2L,
+                                firstResult.lines()
+                                                .filter(line -> line.endsWith(
+                                                                "Mentorship date must be within the bootcamp period"))
+                                                .count());
+
+                assertEquals(
+                                1L,
+                                firstResult.lines()
+                                                .filter("Mentorship added successfully."::equals)
+                                                .count());
+
+                assertTrue(firstResult.contains("ID:          1"));
+                assertTrue(firstResult.contains("Title:       Career Guidance"));
+                assertTrue(firstResult.contains("Description: Career mentoring"));
+                assertTrue(firstResult.contains("Date:        2027-01-10"));
+                assertTrue(firstResult.contains("XP:          30"));
+                assertFalse(firstResult.contains("Invalid option."));
+                assertTrue(firstResult.contains("Goodbye!"));
+
+                Bootcamp firstRestored = repository.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(1, firstRestored.getContents().size());
+
+                Mentorship first = assertInstanceOf(
+                                Mentorship.class,
+                                firstRestored.getContents().get(0));
+
+                assertEquals(1L, first.getId());
+                assertEquals("Career Guidance", first.getTitle());
+                assertEquals("Career mentoring", first.getDescription());
+                assertEquals(startDate, first.getDate());
+                assertEquals(30, first.calculateXp());
+
+                StringWriter secondOutput = new StringWriter();
+                StringWriter secondErrors = new StringWriter();
+
+                int secondExitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("""
+                                                7
+                                                1
+                                                Java Basics
+                                                Introduction to Java
+                                                8
+                                                8
+                                                1
+                                                Code Review
+                                                Review exercises
+                                                2027-03-10
+                                                0
+                                                """),
+                                secondOutput,
+                                secondErrors);
+
+                String secondResult = secondOutput.toString();
+
+                assertEquals(0, secondExitCode);
+                assertTrue(secondErrors.toString().isEmpty());
+
+                assertTrue(secondResult.contains("Course added successfully."));
+                assertTrue(secondResult.contains("ID:          2"));
+                assertTrue(secondResult.contains("Duration:    8 hours"));
+                assertTrue(secondResult.contains("XP:          80"));
+
+                assertTrue(secondResult.contains("Mentorship added successfully."));
+                assertTrue(secondResult.contains("ID:          3"));
+                assertTrue(secondResult.contains("Title:       Code Review"));
+                assertTrue(secondResult.contains("Date:        2027-03-10"));
+                assertTrue(secondResult.contains("XP:          30"));
+
+                assertFalse(secondResult.contains("Invalid option."));
+                assertTrue(secondResult.contains("Goodbye!"));
+
+                SqliteBootcampRepository reopenedRepository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(
+                                                new SqliteConnectionFactory(databasePath)));
+
+                Bootcamp restored = reopenedRepository.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(1L, 2L, 3L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                Mentorship restoredFirst = assertInstanceOf(
+                                Mentorship.class,
+                                restored.getContents().get(0));
+
+                Course restoredCourse = assertInstanceOf(
+                                Course.class,
+                                restored.getContents().get(1));
+
+                Mentorship restoredSecond = assertInstanceOf(
+                                Mentorship.class,
+                                restored.getContents().get(2));
+
+                assertEquals("Career Guidance", restoredFirst.getTitle());
+                assertEquals("Career mentoring", restoredFirst.getDescription());
+                assertEquals(startDate, restoredFirst.getDate());
+                assertEquals(30, restoredFirst.calculateXp());
+
+                assertEquals("Java Basics", restoredCourse.getTitle());
+                assertEquals("Introduction to Java", restoredCourse.getDescription());
+                assertEquals(8, restoredCourse.getDurationHours());
+                assertEquals(80, restoredCourse.calculateXp());
+
+                assertEquals("Code Review", restoredSecond.getTitle());
+                assertEquals("Review exercises", restoredSecond.getDescription());
+                assertEquals(endDate, restoredSecond.getDate());
+                assertEquals(30, restoredSecond.calculateXp());
+
+                assertFalse(restored.isContentsLocked());
+        }
+
+        @Test
+        void shouldRejectMentorshipAdditionToPersistedLockedCatalog()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "locked-mentorship-catalog-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusMonths(2));
+
+                bootcamp.addContent(new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                startDate));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("8\n1\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("Bootcamp catalog is locked."));
+                assertFalse(result.contains("Mentorship title:"));
+                assertFalse(result.contains("Mentorship description:"));
+                assertFalse(result.contains("Mentorship date (yyyy-MM-dd):"));
+                assertFalse(result.contains("Mentorship added successfully."));
+                assertFalse(result.contains("Invalid option."));
+                assertTrue(result.contains("Goodbye!"));
+
+                SqliteBootcampRepository reopenedRepository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(
+                                                new SqliteConnectionFactory(databasePath)));
+
+                Bootcamp restored = reopenedRepository.findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+
+                Mentorship existing = assertInstanceOf(
+                                Mentorship.class,
+                                restored.getContents().get(0));
+
+                assertEquals(1L, existing.getId());
+                assertEquals("Career Guidance", existing.getTitle());
+                assertEquals("Career mentoring", existing.getDescription());
+                assertEquals(startDate, existing.getDate());
+                assertEquals(30, existing.calculateXp());
+        }
+
+        @Test
+        void shouldHandlePersistedMentorshipOutsideBootcampPeriodThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "incompatible-mentorship-period-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusMonths(2));
+
+                bootcamp.addContent(new Mentorship(
+                                1L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                startDate));
+
+                repository.insert(bootcamp);
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        assertEquals(
+                                        1,
+                                        statement.executeUpdate("""
+                                                        UPDATE contents
+                                                        SET mentorship_date = '2027-01-09'
+                                                        WHERE bootcamp_id = 1 AND id = 1
+                                                        """));
+                }
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("""
+                                                5
+                                                6
+                                                1
+                                                7
+                                                1
+                                                8
+                                                1
+                                                0
+                                                """),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("Unable to retrieve bootcamps."));
+                assertTrue(result.contains("Unable to retrieve bootcamp."));
+                assertTrue(result.contains("Unable to add course to bootcamp."));
+                assertTrue(result.contains("Unable to add mentorship to bootcamp."));
+
+                assertFalse(result.contains("Invalid bootcamp ID or course data."));
+                assertFalse(result.contains("Invalid bootcamp ID or mentorship data."));
+                assertFalse(result.contains("Invalid persisted content data"));
+                assertFalse(result.contains("Mentorship date must be within the bootcamp period"));
+                assertFalse(result.contains("2027-01-09"));
+
+                assertFalse(result.contains("Course title:"));
+                assertFalse(result.contains("Course description:"));
+                assertFalse(result.contains("Duration in hours:"));
+
+                assertFalse(result.contains("Mentorship title:"));
+                assertFalse(result.contains("Mentorship description:"));
+                assertFalse(result.contains("Mentorship date (yyyy-MM-dd):"));
+
+                assertFalse(result.contains("Course added successfully."));
+                assertFalse(result.contains("Mentorship added successfully."));
+                assertFalse(result.contains("Invalid option."));
+                assertTrue(result.contains("Goodbye!"));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT id, position, kind, title,
+                                                       description, duration_hours,
+                                                       mentorship_date
+                                                FROM contents
+                                                WHERE bootcamp_id = 1
+                                                ORDER BY position
+                                                """)) {
+
+                        assertTrue(results.next());
+
+                        assertEquals(1L, results.getLong("id"));
+                        assertEquals(0L, results.getLong("position"));
+                        assertEquals("MENTORSHIP", results.getString("kind"));
+                        assertEquals("Career Guidance", results.getString("title"));
+                        assertEquals("Career mentoring", results.getString("description"));
+                        assertEquals("2027-01-09", results.getString("mentorship_date"));
+
+                        results.getInt("duration_hours");
+                        assertTrue(results.wasNull());
+
+                        assertFalse(results.next());
+                }
+        }
+
+        @Test
         void shouldHandleInvalidPersistedMentorshipDateThroughCli()
                         throws Exception {
 

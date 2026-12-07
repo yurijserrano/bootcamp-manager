@@ -13,6 +13,7 @@ import java.util.Scanner;
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Course;
+import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
@@ -75,6 +76,7 @@ public final class BootcampCli {
             output.println("5 - List bootcamps");
             output.println("6 - Find bootcamp by ID");
             output.println("7 - Add course to bootcamp");
+            output.println("8 - Add mentorship to bootcamp");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -125,6 +127,12 @@ public final class BootcampCli {
 
                 case "7" -> {
                     if (!addCourse()) {
+                        return;
+                    }
+                }
+
+                case "8" -> {
+                    if (!addMentorship()) {
                         return;
                     }
                 }
@@ -562,6 +570,128 @@ public final class BootcampCli {
     }
 
     /**
+     * Prompts for mentorship details and adds the mentorship
+     * to an existing bootcamp.
+     *
+     * @return true to continue the CLI, or false if input ends
+     */
+    private boolean addMentorship() {
+        output.print("Bootcamp ID: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        long bootcampId;
+
+        try {
+            bootcampId = Long.parseLong(input.nextLine().strip());
+        } catch (NumberFormatException exception) {
+            output.println("Invalid bootcamp ID.");
+            return true;
+        }
+
+        if (bootcampId <= 0) {
+            output.println("Invalid bootcamp ID.");
+            return true;
+        }
+
+        Bootcamp bootcamp;
+
+        try {
+            Optional<Bootcamp> result = bootcampService.findById(bootcampId);
+
+            if (result.isEmpty()) {
+                output.println("Bootcamp not found.");
+                return true;
+            }
+
+            bootcamp = result.orElseThrow();
+
+            if (bootcamp.isContentsLocked()) {
+                output.println("Bootcamp catalog is locked.");
+                return true;
+            }
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to add mentorship to bootcamp.");
+            return true;
+        }
+
+        output.print("Mentorship title: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String title = input.nextLine().strip();
+
+        if (title.isBlank()) {
+            output.println("Invalid mentorship title.");
+            return true;
+        }
+
+        output.print("Mentorship description: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String description = input.nextLine().strip();
+
+        if (description.isBlank()) {
+            output.println("Invalid mentorship description.");
+            return true;
+        }
+
+        output.print("Mentorship date (yyyy-MM-dd): ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        LocalDate date;
+
+        try {
+            date = LocalDate.parse(input.nextLine().strip());
+        } catch (DateTimeParseException exception) {
+            output.println("Invalid mentorship date.");
+            return true;
+        }
+
+        try {
+            bootcamp.validateMentorshipDate(date);
+        } catch (IllegalArgumentException exception) {
+            output.println(exception.getMessage());
+            return true;
+        }
+
+        try {
+            Mentorship mentorship = bootcampService.addMentorship(
+                    bootcampId,
+                    title,
+                    description,
+                    date);
+
+            output.println();
+            output.println("Mentorship added successfully.");
+            printMentorship(mentorship);
+
+        } catch (IllegalArgumentException exception) {
+            output.println("Invalid bootcamp ID or mentorship data.");
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to add mentorship to bootcamp.");
+        }
+
+        return true;
+    }
+
+    /**
      * Prints a developer using the shared CLI format.
      *
      * @param developer the developer to display
@@ -596,5 +726,18 @@ public final class BootcampCli {
         output.println("  Description: " + course.getDescription());
         output.println("  Duration:    " + course.getDurationHours() + " hours");
         output.println("  XP:          " + course.calculateXp());
+    }
+
+    /**
+     * Displays the details and experience points of a mentorship.
+     *
+     * @param mentorship the mentorship to display
+     */
+    private void printMentorship(Mentorship mentorship) {
+        output.println("  ID:          " + mentorship.getId());
+        output.println("  Title:       " + mentorship.getTitle());
+        output.println("  Description: " + mentorship.getDescription());
+        output.println("  Date:        " + mentorship.getDate());
+        output.println("  XP:          " + mentorship.calculateXp());
     }
 }

@@ -134,16 +134,31 @@ public class Bootcamp {
         }
 
         if (content instanceof Mentorship mentorship) {
-            LocalDate date = mentorship.getDate();
-
-            if (date.isBefore(startDate) || date.isAfter(endDate)) {
-                throw new IllegalArgumentException(
-                        "Mentorship date must be within the bootcamp period");
-            }
+            validateMentorshipDate(mentorship.getDate());
         }
 
         if (contents.putIfAbsent(content.getId(), content) != null) {
             throw new IllegalArgumentException("Content ID is already registered in this bootcamp");
+        }
+    }
+
+    /**
+     * Validates whether a mentorship date falls within this bootcamp's
+     * inclusive date range.
+     *
+     * @param date the mentorship date
+     * @throws IllegalArgumentException if the date is null or outside
+     *                                  the bootcamp period
+     */
+    public void validateMentorshipDate(LocalDate date) {
+        if (date == null) {
+            throw new IllegalArgumentException(
+                    "Mentorship date cannot be null");
+        }
+
+        if (date.isBefore(startDate) || date.isAfter(endDate)) {
+            throw new IllegalArgumentException(
+                    "Mentorship date must be within the bootcamp period");
         }
     }
 
