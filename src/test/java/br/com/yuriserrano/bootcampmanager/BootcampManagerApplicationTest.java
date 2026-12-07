@@ -1174,6 +1174,377 @@ class BootcampManagerApplicationTest {
         }
 
         @Test
+        void shouldDisplayPersistedMixedCatalogInInsertionOrder()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "mixed-catalog-lookup-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+                LocalDate endDate = LocalDate.of(2027, 3, 10);
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                endDate);
+
+                bootcamp.addContent(new Mentorship(
+                                30L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                endDate));
+
+                bootcamp.addContent(new Course(
+                                10L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                bootcamp.addContent(new Mentorship(
+                                20L,
+                                "Code Review",
+                                "Review exercises",
+                                startDate));
+
+                repository.insert(bootcamp);
+
+                Bootcamp anotherBootcamp = new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                startDate,
+                                endDate);
+
+                anotherBootcamp.addContent(new Course(
+                                10L,
+                                "Spring Basics",
+                                "Introduction to Spring",
+                                12));
+
+                repository.insert(anotherBootcamp);
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("6\n1\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString()
+                                .replace("\r\n", "\n");
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("""
+                                Bootcamp found.
+                                  ID:          1
+                                  Name:        Java Developer
+                                  Description: Java Training
+                                  Start date:  2027-01-10
+                                  End date:    2027-03-10
+
+                                === Content Catalog ===
+                                  Status:       Unlocked
+                                  Contents:     3
+                                  Courses:      1
+                                  Mentorships:  2
+                                  Available XP: 140
+
+                                Content #1 - Mentorship
+                                  ID:          30
+                                  Title:       Career Guidance
+                                  Description: Career mentoring
+                                  Date:        2027-03-10
+                                  XP:          30
+
+                                Content #2 - Course
+                                  ID:          10
+                                  Title:       Java Basics
+                                  Description: Introduction to Java
+                                  Duration:    8 hours
+                                  XP:          80
+
+                                Content #3 - Mentorship
+                                  ID:          20
+                                  Title:       Code Review
+                                  Description: Review exercises
+                                  Date:        2027-01-10
+                                  XP:          30
+                                """));
+
+                assertFalse(result.contains("Spring Developer"));
+                assertFalse(result.contains("Spring Basics"));
+                assertFalse(result.contains("Content #4"));
+                assertFalse(result.contains("No contents found."));
+                assertFalse(result.contains("Unable to retrieve bootcamp."));
+                assertTrue(result.contains("Goodbye!"));
+
+                Bootcamp restored = repository.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(
+                                List.of(30L, 10L, 20L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(140L, restored.getTotalAvailableXp());
+                assertFalse(restored.isContentsLocked());
+        }
+
+        @Test
+        void shouldDisplayPersistedEmptyContentCatalog()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "empty-catalog-lookup-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+
+                repository.insert(new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusMonths(2)));
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("6\n1\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString()
+                                .replace("\r\n", "\n");
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("Bootcamp found."));
+                assertTrue(result.contains("Name:        Java Developer"));
+
+                assertTrue(result.contains("""
+                                === Content Catalog ===
+                                  Status:       Unlocked
+                                  Contents:     0
+                                  Courses:      0
+                                  Mentorships:  0
+                                  Available XP: 0
+
+                                No contents found.
+                                """));
+
+                assertFalse(result.contains("Content #1"));
+                assertFalse(result.contains("Bootcamp not found."));
+                assertFalse(result.contains("Unable to retrieve bootcamp."));
+                assertTrue(result.contains("Goodbye!"));
+
+                Bootcamp restored = repository.findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.getContents().isEmpty());
+                assertFalse(restored.isContentsLocked());
+                assertEquals(0L, restored.getTotalAvailableXp());
+        }
+
+        @Test
+        void shouldDisplayPersistedLockedContentCatalog()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "locked-catalog-lookup-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusMonths(2));
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                bootcamp.addContent(new Mentorship(
+                                2L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                startDate));
+
+                bootcamp.lockContents();
+
+                repository.insert(bootcamp);
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("6\n1\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString()
+                                .replace("\r\n", "\n");
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("Bootcamp found."));
+
+                assertTrue(result.contains("""
+                                === Content Catalog ===
+                                  Status:       Locked
+                                  Contents:     2
+                                  Courses:      1
+                                  Mentorships:  1
+                                  Available XP: 110
+
+                                Content #1 - Course
+                                  ID:          1
+                                  Title:       Java Basics
+                                  Description: Introduction to Java
+                                  Duration:    8 hours
+                                  XP:          80
+
+                                Content #2 - Mentorship
+                                  ID:          2
+                                  Title:       Career Guidance
+                                  Description: Career mentoring
+                                  Date:        2027-01-10
+                                  XP:          30
+                                """));
+
+                assertFalse(result.contains("Bootcamp catalog is locked."));
+                assertFalse(result.contains("Unable to retrieve bootcamp."));
+                assertFalse(result.contains("Content #3"));
+                assertTrue(result.contains("Goodbye!"));
+
+                Bootcamp restored = repository.findById(1L)
+                                .orElseThrow();
+
+                assertTrue(restored.isContentsLocked());
+
+                assertEquals(
+                                List.of(1L, 2L),
+                                restored.getContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(110L, restored.getTotalAvailableXp());
+        }
+
+        @Test
+        void shouldDisplayPersistedAvailableXpBeyondIntegerMaxValue()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "large-xp-catalog-lookup-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                startDate.plusMonths(2));
+
+                int maximumDuration = Integer.MAX_VALUE / 10;
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Fundamentals",
+                                "Java fundamentals training",
+                                maximumDuration));
+
+                bootcamp.addContent(new Course(
+                                2L,
+                                "Advanced Java",
+                                "Advanced Java training",
+                                maximumDuration));
+
+                repository.insert(bootcamp);
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("6\n1\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString()
+                                .replace("\r\n", "\n");
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains("Bootcamp found."));
+
+                assertTrue(result.contains("""
+                                === Content Catalog ===
+                                  Status:       Unlocked
+                                  Contents:     2
+                                  Courses:      2
+                                  Mentorships:  0
+                                  Available XP: 4294967280
+                                """));
+
+                long maximumXpOccurrences = result.lines()
+                                .filter(line -> line.strip().equals(
+                                                "XP:          2147483640"))
+                                .count();
+
+                assertEquals(2L, maximumXpOccurrences);
+                assertFalse(result.contains("Available XP: -16"));
+                assertFalse(result.contains("Unable to retrieve bootcamp."));
+                assertTrue(result.contains("Goodbye!"));
+
+                Bootcamp restored = repository.findById(1L)
+                                .orElseThrow();
+
+                assertEquals(2, restored.getContents().size());
+
+                assertEquals(
+                                4_294_967_280L,
+                                restored.getTotalAvailableXp());
+        }
+
+        @Test
         void shouldRejectMentorshipAdditionToPersistedLockedCatalog()
                         throws Exception {
 

@@ -12,6 +12,7 @@ import java.util.Scanner;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
+import br.com.yuriserrano.bootcampmanager.model.Content;
 import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
@@ -404,7 +405,8 @@ public final class BootcampCli {
     }
 
     /**
-     * Prompts for a bootcamp ID and displays the matching bootcamp.
+     * Prompts for a bootcamp ID and displays the matching bootcamp
+     * and its content catalog.
      *
      * @return true to continue the CLI, or false if input ends
      */
@@ -438,9 +440,13 @@ public final class BootcampCli {
                 return true;
             }
 
+            Bootcamp bootcamp = result.orElseThrow();
+
             output.println();
             output.println("Bootcamp found.");
-            printBootcamp(result.orElseThrow());
+
+            printBootcamp(bootcamp);
+            printContentCatalog(bootcamp);
 
         } catch (IllegalStateException exception) {
             output.println("Unable to retrieve bootcamp.");
@@ -713,6 +719,61 @@ public final class BootcampCli {
         output.println("  Description: " + bootcamp.getDescription());
         output.println("  Start date:  " + bootcamp.getStartDate());
         output.println("  End date:    " + bootcamp.getEndDate());
+    }
+
+    /**
+     * Displays the catalog status, summary and ordered contents
+     * of a bootcamp.
+     *
+     * @param bootcamp the bootcamp whose catalog is displayed
+     */
+    private void printContentCatalog(Bootcamp bootcamp) {
+        List<Content> contents = bootcamp.getContents();
+
+        long courses = contents.stream()
+                .filter(Course.class::isInstance)
+                .count();
+
+        long mentorships = contents.stream()
+                .filter(Mentorship.class::isInstance)
+                .count();
+
+        output.println();
+        output.println("=== Content Catalog ===");
+        output.println("  Status:       "
+                + (bootcamp.isContentsLocked() ? "Locked" : "Unlocked"));
+        output.println("  Contents:     " + contents.size());
+        output.println("  Courses:      " + courses);
+        output.println("  Mentorships:  " + mentorships);
+        output.println("  Available XP: " + bootcamp.getTotalAvailableXp());
+
+        if (contents.isEmpty()) {
+            output.println();
+            output.println("No contents found.");
+            return;
+        }
+
+        for (int i = 0; i < contents.size(); i++) {
+            Content content = contents.get(i);
+
+            output.println();
+
+            if (content instanceof Course course) {
+                output.println("Content #" + (i + 1) + " - Course");
+                printCourse(course);
+
+            } else if (content instanceof Mentorship mentorship) {
+                output.println("Content #" + (i + 1) + " - Mentorship");
+                printMentorship(mentorship);
+
+            } else {
+                output.println("Content #" + (i + 1) + " - Content");
+                output.println("  ID:          " + content.getId());
+                output.println("  Title:       " + content.getTitle());
+                output.println("  Description: " + content.getDescription());
+                output.println("  XP:          " + content.calculateXp());
+            }
+        }
     }
 
     /**
