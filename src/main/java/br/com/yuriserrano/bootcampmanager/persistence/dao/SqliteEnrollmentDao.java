@@ -95,6 +95,72 @@ public final class SqliteEnrollmentDao {
     }
 
     /**
+     * Inserts an enrollment with an automatically generated identifier
+     * using the caller's connection.
+     *
+     * <p>
+     * Does not commit, roll back, close the connection,
+     * or lock the in-memory catalog.
+     * The caller is responsible for managing the transaction.
+     * </p>
+     *
+     * @param connection the caller-managed JDBC connection
+     * @param developer  the developer to enroll
+     * @param bootcamp   the target bootcamp
+     * @return the inserted enrollment with its assigned identifier
+     * @throws NullPointerException     if an argument is null
+     * @throws IllegalArgumentException if the bootcamp has no contents
+     * @throws SQLException             if persistence fails or a valid
+     *                                  identifier cannot be retrieved
+     */
+    public Enrollment insertWithGeneratedId(
+            Connection connection,
+            Developer developer,
+            Bootcamp bootcamp) throws SQLException {
+
+        Objects.requireNonNull(
+                connection, "Connection cannot be null");
+        Objects.requireNonNull(
+                developer, "Developer cannot be null");
+        Objects.requireNonNull(
+                bootcamp, "Bootcamp cannot be null");
+
+        if (bootcamp.getContents().isEmpty()) {
+            throw new IllegalArgumentException(
+                    "Cannot enroll in a bootcamp without content");
+        }
+
+        String sql = """
+                INSERT INTO enrollments
+                    (developer_id, bootcamp_id)
+                VALUES (?, ?)
+                RETURNING id
+                """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, developer.getId());
+            statement.setLong(2, bootcamp.getId());
+
+            try (ResultSet results = statement.executeQuery()) {
+                if (!results.next()) {
+                    throw new SQLException(
+                            "Failed to retrieve generated enrollment ID");
+                }
+
+                long id = results.getLong("id");
+
+                if (results.wasNull() || id <= 0) {
+                    throw new SQLException(
+                            "Invalid generated enrollment ID");
+                }
+
+                return new Enrollment(id, developer, bootcamp);
+            }
+        }
+    }
+
+    /**
      * Finds an enrollment using a new connection.
      *
      * @param id the enrollment identifier
