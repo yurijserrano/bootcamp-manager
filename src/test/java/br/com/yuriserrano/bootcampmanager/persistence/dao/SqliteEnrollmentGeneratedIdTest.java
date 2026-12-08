@@ -23,286 +23,364 @@ import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
 
 class SqliteEnrollmentGeneratedIdTest {
-    @TempDir
-    Path tempDir;
+        @TempDir
+        Path tempDir;
 
-    private SqliteConnectionFactory factory;
-    private SqliteEnrollmentDao dao;
+        private SqliteConnectionFactory factory;
+        private SqliteEnrollmentDao dao;
 
-    private Developer firstDeveloper;
-    private Developer secondDeveloper;
-    private Bootcamp bootcamp;
+        private Developer firstDeveloper;
+        private Developer secondDeveloper;
+        private Bootcamp bootcamp;
 
-    @BeforeEach
-    void setUp() throws Exception {
-        factory = new SqliteConnectionFactory(
-                tempDir.resolve("generated-enrollment-id-test.db"));
+        @BeforeEach
+        void setUp() throws Exception {
+                factory = new SqliteConnectionFactory(
+                                tempDir.resolve("generated-enrollment-id-test.db"));
 
-        new SqliteSchemaMigrator(factory).migrate();
+                new SqliteSchemaMigrator(factory).migrate();
 
-        dao = new SqliteEnrollmentDao(factory);
+                dao = new SqliteEnrollmentDao(factory);
 
-        firstDeveloper = new Developer(
-                1L, "Yuri", "yuri@example.com");
+                firstDeveloper = new Developer(
+                                1L, "Yuri", "yuri@example.com");
 
-        secondDeveloper = new Developer(
-                2L, "Ruth", "ruth@example.com");
+                secondDeveloper = new Developer(
+                                2L, "Ruth", "ruth@example.com");
 
-        bootcamp = new Bootcamp(
-                1L,
-                "Java Developer",
-                "Java Training",
-                LocalDate.of(2027, 1, 10),
-                LocalDate.of(2027, 3, 10));
+                bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 3, 10));
 
-        bootcamp.addContent(new Course(
-                1L, "Java Basics", "Introduction to Java", 8));
+                bootcamp.addContent(new Course(
+                                1L, "Java Basics", "Introduction to Java", 8));
 
-        SqliteDeveloperDao developerDao = new SqliteDeveloperDao(factory);
+                SqliteDeveloperDao developerDao = new SqliteDeveloperDao(factory);
 
-        developerDao.insert(firstDeveloper);
-        developerDao.insert(secondDeveloper);
+                developerDao.insert(firstDeveloper);
+                developerDao.insert(secondDeveloper);
 
-        new SqliteBootcampDao(factory).insert(bootcamp);
-    }
-
-    private void assertNoPersistedEnrollments()
-            throws SQLException {
-
-        try (Connection connection = factory.openConnection();
-                var statement = connection.createStatement();
-                var results = statement.executeQuery(
-                        "SELECT COUNT(*) FROM enrollments")) {
-
-            assertTrue(results.next());
-            assertEquals(0L, results.getLong(1));
-        }
-    }
-
-    @Test
-    void shouldRejectNullArgumentsWithoutPersistingEnrollment()
-            throws Exception {
-
-        try (Connection connection = factory.openImmediateTransaction()) {
-
-            assertThrows(NullPointerException.class,
-                    () -> dao.insertWithGeneratedId(
-                            null, firstDeveloper, bootcamp));
-
-            assertThrows(NullPointerException.class,
-                    () -> dao.insertWithGeneratedId(
-                            connection, null, bootcamp));
-
-            assertThrows(NullPointerException.class,
-                    () -> dao.insertWithGeneratedId(
-                            connection, firstDeveloper, null));
-
-            connection.commit();
+                new SqliteBootcampDao(factory).insert(bootcamp);
         }
 
-        assertNoPersistedEnrollments();
-        assertFalse(bootcamp.isContentsLocked());
-    }
+        private void assertNoPersistedEnrollments()
+                        throws SQLException {
 
-    @Test
-    void shouldRejectEmptyBootcampWithoutPersistingEnrollment()
-            throws Exception {
+                try (Connection connection = factory.openConnection();
+                                var statement = connection.createStatement();
+                                var results = statement.executeQuery(
+                                                "SELECT COUNT(*) FROM enrollments")) {
 
-        Bootcamp emptyBootcamp = new Bootcamp(
-                2L,
-                "Spring Developer",
-                "Spring Training",
-                LocalDate.of(2027, 1, 10),
-                LocalDate.of(2027, 3, 10));
-
-        SqliteBootcampDao bootcampDao = new SqliteBootcampDao(factory);
-
-        bootcampDao.insert(emptyBootcamp);
-
-        try (Connection connection = factory.openImmediateTransaction()) {
-
-            assertThrows(IllegalArgumentException.class,
-                    () -> dao.insertWithGeneratedId(
-                            connection, firstDeveloper, emptyBootcamp));
-
-            connection.commit();
+                        assertTrue(results.next());
+                        assertEquals(0L, results.getLong(1));
+                }
         }
 
-        assertNoPersistedEnrollments();
+        @Test
+        void shouldRejectNullArgumentsWithoutPersistingEnrollment()
+                        throws Exception {
 
-        Bootcamp restored = bootcampDao
-                .findById(emptyBootcamp.getId())
-                .orElseThrow();
+                try (Connection connection = factory.openImmediateTransaction()) {
 
-        assertTrue(restored.getContents().isEmpty());
-        assertFalse(restored.isContentsLocked());
-        assertFalse(emptyBootcamp.isContentsLocked());
-    }
+                        assertThrows(NullPointerException.class,
+                                        () -> dao.insertWithGeneratedId(
+                                                        null, firstDeveloper, bootcamp));
 
-    @Test
-    void shouldRejectEnrollmentForNonPersistedDeveloper()
-            throws Exception {
+                        assertThrows(NullPointerException.class,
+                                        () -> dao.insertWithGeneratedId(
+                                                        connection, null, bootcamp));
 
-        Developer unknownDeveloper = new Developer(
-                999L, "Beatriz", "beatriz@example.com");
+                        assertThrows(NullPointerException.class,
+                                        () -> dao.insertWithGeneratedId(
+                                                        connection, firstDeveloper, null));
 
-        try (Connection connection = factory.openImmediateTransaction()) {
+                        connection.commit();
+                }
 
-            assertThrows(SQLException.class,
-                    () -> dao.insertWithGeneratedId(
-                            connection, unknownDeveloper, bootcamp));
-
-            connection.rollback();
+                assertNoPersistedEnrollments();
+                assertFalse(bootcamp.isContentsLocked());
         }
 
-        assertNoPersistedEnrollments();
+        @Test
+        void shouldRejectEmptyBootcampWithoutPersistingEnrollment()
+                        throws Exception {
 
-        Bootcamp restored = new SqliteBootcampDao(factory)
-                .findById(bootcamp.getId())
-                .orElseThrow();
+                Bootcamp emptyBootcamp = new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 3, 10));
 
-        assertFalse(restored.isContentsLocked());
-        assertFalse(bootcamp.isContentsLocked());
-        assertEquals(1, restored.getContents().size());
-    }
+                SqliteBootcampDao bootcampDao = new SqliteBootcampDao(factory);
 
-    @Test
-    void shouldInsertEnrollmentsWithGeneratedIds()
-            throws Exception {
+                bootcampDao.insert(emptyBootcamp);
 
-        Enrollment first;
-        Enrollment second;
+                try (Connection connection = factory.openImmediateTransaction()) {
 
-        try (Connection connection = factory.openImmediateTransaction()) {
+                        assertThrows(IllegalArgumentException.class,
+                                        () -> dao.insertWithGeneratedId(
+                                                        connection, firstDeveloper, emptyBootcamp));
 
-            first = dao.insertWithGeneratedId(
-                    connection, firstDeveloper, bootcamp);
+                        connection.commit();
+                }
 
-            second = dao.insertWithGeneratedId(
-                    connection, secondDeveloper, bootcamp);
+                assertNoPersistedEnrollments();
 
-            assertTrue(first.getId() > 0);
-            assertTrue(second.getId() > 0);
+                Bootcamp restored = bootcampDao
+                                .findById(emptyBootcamp.getId())
+                                .orElseThrow();
 
-            assertNotEquals(first.getId(), second.getId());
-
-            assertFalse(bootcamp.isContentsLocked());
-
-            connection.commit();
+                assertTrue(restored.getContents().isEmpty());
+                assertFalse(restored.isContentsLocked());
+                assertFalse(emptyBootcamp.isContentsLocked());
         }
 
-        Enrollment restoredFirst = dao.findById(first.getId())
-                .orElseThrow();
+        @Test
+        void shouldRejectEnrollmentForNonPersistedDeveloper()
+                        throws Exception {
 
-        Enrollment restoredSecond = dao.findById(second.getId())
-                .orElseThrow();
+                Developer unknownDeveloper = new Developer(
+                                999L, "Beatriz", "beatriz@example.com");
 
-        assertEquals(firstDeveloper.getId(),
-                restoredFirst.getDeveloper().getId());
+                try (Connection connection = factory.openImmediateTransaction()) {
 
-        assertEquals(secondDeveloper.getId(),
-                restoredSecond.getDeveloper().getId());
+                        assertThrows(SQLException.class,
+                                        () -> dao.insertWithGeneratedId(
+                                                        connection, unknownDeveloper, bootcamp));
 
-        assertEquals(bootcamp.getId(),
-                restoredFirst.getBootcamp().getId());
+                        connection.rollback();
+                }
 
-        assertEquals(bootcamp.getId(),
-                restoredSecond.getBootcamp().getId());
+                assertNoPersistedEnrollments();
 
-        assertTrue(restoredFirst.getBootcamp().isContentsLocked());
-        assertTrue(restoredSecond.getBootcamp().isContentsLocked());
+                Bootcamp restored = new SqliteBootcampDao(factory)
+                                .findById(bootcamp.getId())
+                                .orElseThrow();
 
-        assertTrue(restoredFirst.getCompletedContents().isEmpty());
-        assertTrue(restoredSecond.getCompletedContents().isEmpty());
-
-        assertEquals(1, restoredFirst.getPendingContents().size());
-        assertEquals(1, restoredSecond.getPendingContents().size());
-
-        assertEquals(0L, restoredFirst.getEarnedXp());
-        assertEquals(0L, restoredSecond.getEarnedXp());
-    }
-
-    @Test
-    void shouldRollbackGeneratedEnrollmentWithoutLockingCatalog()
-            throws Exception {
-
-        long generatedId;
-
-        try (Connection connection = factory.openImmediateTransaction()) {
-
-            Enrollment enrollment = dao.insertWithGeneratedId(
-                    connection, firstDeveloper, bootcamp);
-
-            generatedId = enrollment.getId();
-
-            assertTrue(generatedId > 0);
-
-            assertTrue(dao.findById(connection, generatedId)
-                    .isPresent());
-
-            assertTrue(dao.findById(generatedId).isEmpty());
-
-            assertFalse(bootcamp.isContentsLocked());
-
-            connection.rollback();
+                assertFalse(restored.isContentsLocked());
+                assertFalse(bootcamp.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
         }
 
-        assertTrue(dao.findById(generatedId).isEmpty());
+        @Test
+        void shouldGenerateEnrollmentIdBeyondIntegerMaxValue()
+                        throws Exception {
 
-        Bootcamp restored = new SqliteBootcampDao(factory)
-                .findById(bootcamp.getId())
-                .orElseThrow();
+                long existingId = Integer.MAX_VALUE;
 
-        assertFalse(restored.isContentsLocked());
-        assertFalse(bootcamp.isContentsLocked());
+                Enrollment generated;
 
-        assertEquals(1, restored.getContents().size());
-    }
+                try (Connection connection = factory.openImmediateTransaction()) {
 
-    @Test
-    void shouldRejectDuplicateEnrollmentWithGeneratedId()
-            throws Exception {
+                        dao.insert(connection, new Enrollment(
+                                        existingId, firstDeveloper, bootcamp));
 
-        Enrollment original;
+                        generated = dao.insertWithGeneratedId(
+                                        connection, secondDeveloper, bootcamp);
 
-        try (Connection connection = factory.openImmediateTransaction()) {
+                        assertTrue(generated.getId() > Integer.MAX_VALUE);
 
-            original = dao.insertWithGeneratedId(
-                    connection, firstDeveloper, bootcamp);
+                        connection.commit();
+                }
 
-            connection.commit();
+                Enrollment existing = dao.findById(existingId)
+                                .orElseThrow();
+
+                Enrollment restored = dao.findById(generated.getId())
+                                .orElseThrow();
+
+                assertEquals(existingId, existing.getId());
+                assertEquals(firstDeveloper.getId(),
+                                existing.getDeveloper().getId());
+
+                assertEquals(generated.getId(), restored.getId());
+                assertEquals(secondDeveloper.getId(),
+                                restored.getDeveloper().getId());
+
+                assertTrue(restored.getBootcamp().isContentsLocked());
         }
 
-        try (Connection connection = factory.openImmediateTransaction()) {
+        @Test
+        void shouldGenerateValidEnrollmentIdWhenMaximumLongIdExists()
+                        throws Exception {
 
-            assertThrows(SQLException.class,
-                    () -> dao.insertWithGeneratedId(
-                            connection, firstDeveloper, bootcamp));
+                long existingId = Long.MAX_VALUE;
 
-            connection.rollback();
+                Enrollment generated;
+
+                try (Connection connection = factory.openImmediateTransaction()) {
+
+                        dao.insert(connection, new Enrollment(
+                                        existingId, firstDeveloper, bootcamp));
+
+                        generated = dao.insertWithGeneratedId(
+                                        connection, secondDeveloper, bootcamp);
+
+                        assertTrue(generated.getId() > 0);
+                        assertNotEquals(existingId, generated.getId());
+
+                        connection.commit();
+                }
+
+                Enrollment existing = dao.findById(existingId)
+                                .orElseThrow();
+
+                Enrollment restored = dao.findById(generated.getId())
+                                .orElseThrow();
+
+                assertEquals(existingId, existing.getId());
+                assertEquals(firstDeveloper.getId(),
+                                existing.getDeveloper().getId());
+
+                assertEquals(generated.getId(), restored.getId());
+                assertEquals(secondDeveloper.getId(),
+                                restored.getDeveloper().getId());
+
+                assertTrue(existing.getBootcamp().isContentsLocked());
+                assertTrue(restored.getBootcamp().isContentsLocked());
         }
 
-        Enrollment restored = dao.findById(original.getId())
-                .orElseThrow();
+        @Test
+        void shouldInsertEnrollmentsWithGeneratedIds()
+                        throws Exception {
 
-        assertEquals(firstDeveloper.getId(),
-                restored.getDeveloper().getId());
+                Enrollment first;
+                Enrollment second;
 
-        assertEquals(bootcamp.getId(),
-                restored.getBootcamp().getId());
+                try (Connection connection = factory.openImmediateTransaction()) {
 
-        assertTrue(restored.getBootcamp().isContentsLocked());
+                        first = dao.insertWithGeneratedId(
+                                        connection, firstDeveloper, bootcamp);
 
-        assertTrue(restored.getCompletedContents().isEmpty());
+                        second = dao.insertWithGeneratedId(
+                                        connection, secondDeveloper, bootcamp);
 
-        try (Connection connection = factory.openConnection();
-                var statement = connection.createStatement();
-                var results = statement.executeQuery(
-                        "SELECT COUNT(*) FROM enrollments")) {
+                        assertTrue(first.getId() > 0);
+                        assertTrue(second.getId() > 0);
 
-            assertTrue(results.next());
-            assertEquals(1L, results.getLong(1));
+                        assertNotEquals(first.getId(), second.getId());
+
+                        assertFalse(bootcamp.isContentsLocked());
+
+                        connection.commit();
+                }
+
+                Enrollment restoredFirst = dao.findById(first.getId())
+                                .orElseThrow();
+
+                Enrollment restoredSecond = dao.findById(second.getId())
+                                .orElseThrow();
+
+                assertEquals(firstDeveloper.getId(),
+                                restoredFirst.getDeveloper().getId());
+
+                assertEquals(secondDeveloper.getId(),
+                                restoredSecond.getDeveloper().getId());
+
+                assertEquals(bootcamp.getId(),
+                                restoredFirst.getBootcamp().getId());
+
+                assertEquals(bootcamp.getId(),
+                                restoredSecond.getBootcamp().getId());
+
+                assertTrue(restoredFirst.getBootcamp().isContentsLocked());
+                assertTrue(restoredSecond.getBootcamp().isContentsLocked());
+
+                assertTrue(restoredFirst.getCompletedContents().isEmpty());
+                assertTrue(restoredSecond.getCompletedContents().isEmpty());
+
+                assertEquals(1, restoredFirst.getPendingContents().size());
+                assertEquals(1, restoredSecond.getPendingContents().size());
+
+                assertEquals(0L, restoredFirst.getEarnedXp());
+                assertEquals(0L, restoredSecond.getEarnedXp());
         }
-    }
+
+        @Test
+        void shouldRollbackGeneratedEnrollmentWithoutLockingCatalog()
+                        throws Exception {
+
+                long generatedId;
+
+                try (Connection connection = factory.openImmediateTransaction()) {
+
+                        Enrollment enrollment = dao.insertWithGeneratedId(
+                                        connection, firstDeveloper, bootcamp);
+
+                        generatedId = enrollment.getId();
+
+                        assertTrue(generatedId > 0);
+
+                        assertTrue(dao.findById(connection, generatedId)
+                                        .isPresent());
+
+                        assertTrue(dao.findById(generatedId).isEmpty());
+
+                        assertFalse(bootcamp.isContentsLocked());
+
+                        connection.rollback();
+                }
+
+                assertTrue(dao.findById(generatedId).isEmpty());
+
+                Bootcamp restored = new SqliteBootcampDao(factory)
+                                .findById(bootcamp.getId())
+                                .orElseThrow();
+
+                assertFalse(restored.isContentsLocked());
+                assertFalse(bootcamp.isContentsLocked());
+
+                assertEquals(1, restored.getContents().size());
+        }
+
+        @Test
+        void shouldRejectDuplicateEnrollmentWithGeneratedId()
+                        throws Exception {
+
+                Enrollment original;
+
+                try (Connection connection = factory.openImmediateTransaction()) {
+
+                        original = dao.insertWithGeneratedId(
+                                        connection, firstDeveloper, bootcamp);
+
+                        connection.commit();
+                }
+
+                try (Connection connection = factory.openImmediateTransaction()) {
+
+                        assertThrows(SQLException.class,
+                                        () -> dao.insertWithGeneratedId(
+                                                        connection, firstDeveloper, bootcamp));
+
+                        connection.rollback();
+                }
+
+                Enrollment restored = dao.findById(original.getId())
+                                .orElseThrow();
+
+                assertEquals(firstDeveloper.getId(),
+                                restored.getDeveloper().getId());
+
+                assertEquals(bootcamp.getId(),
+                                restored.getBootcamp().getId());
+
+                assertTrue(restored.getBootcamp().isContentsLocked());
+
+                assertTrue(restored.getCompletedContents().isEmpty());
+
+                try (Connection connection = factory.openConnection();
+                                var statement = connection.createStatement();
+                                var results = statement.executeQuery(
+                                                "SELECT COUNT(*) FROM enrollments")) {
+
+                        assertTrue(results.next());
+                        assertEquals(1L, results.getLong(1));
+                }
+        }
 
 }
