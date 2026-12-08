@@ -14,6 +14,8 @@ import java.time.ZoneOffset;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Course;
@@ -234,8 +236,13 @@ class SqliteEnrollmentServiceTest {
 
                 Enrollment original = service.enroll(1L, 1L);
 
-                assertThrows(SQLException.class,
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
                                 () -> service.enroll(1L, 1L));
+
+                assertEquals(
+                                "Developer is already enrolled in this bootcamp",
+                                exception.getMessage());
 
                 Enrollment restored = service.findById(original.getId())
                                 .orElseThrow();
@@ -243,6 +250,58 @@ class SqliteEnrollmentServiceTest {
                 assertEquals(1L, restored.getDeveloper().getId());
                 assertEquals(1L, restored.getBootcamp().getId());
 
+                assertTrue(restored.getBootcamp().isContentsLocked());
+                assertTrue(restored.getCompletedContents().isEmpty());
+                assertEquals(0L, restored.getEarnedXp());
+
+                try (var connection = factory.openConnection();
+                                var statement = connection.createStatement();
+                                var results = statement.executeQuery(
+                                                "SELECT COUNT(*) FROM enrollments")) {
+
+                        assertTrue(results.next());
+                        assertEquals(1L, results.getLong(1));
+                }
+        }
+
+        @Test
+        void shouldPreserveUnrelatedUniqueConstraintFailure()
+                        throws Exception {
+
+                Developer secondDeveloper = new Developer(
+                                2L, "Yuri", "yuri@example.com");
+
+                new SqliteDeveloperDao(factory).insert(secondDeveloper);
+
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                Enrollment original = service.enroll(1L, 1L);
+
+                try (var connection = factory.openConnection();
+                                var statement = connection.createStatement()) {
+
+                        statement.executeUpdate("""
+                                        CREATE UNIQUE INDEX
+                                            enrollment_bootcamp_unique_for_test
+                                        ON enrollments (bootcamp_id)
+                                        """);
+                }
+
+                SQLiteException exception = assertThrows(
+                                SQLiteException.class,
+                                () -> service.enroll(2L, 1L));
+
+                assertEquals(
+                                SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE,
+                                exception.getResultCode());
+
+                Enrollment restored = service
+                                .findById(original.getId())
+                                .orElseThrow();
+
+                assertEquals(1L, restored.getDeveloper().getId());
+                assertEquals(1L, restored.getBootcamp().getId());
                 assertTrue(restored.getBootcamp().isContentsLocked());
                 assertTrue(restored.getCompletedContents().isEmpty());
                 assertEquals(0L, restored.getEarnedXp());
@@ -412,8 +471,13 @@ class SqliteEnrollmentServiceTest {
 
                 service.enroll(100L, 1L, 1L);
 
-                assertThrows(SQLException.class,
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
                                 () -> service.enroll(101L, 1L, 1L));
+
+                assertEquals(
+                                "Developer is already enrolled in this bootcamp",
+                                exception.getMessage());
 
                 assertTrue(service.findById(100L).isPresent());
                 assertTrue(service.findById(101L).isEmpty());

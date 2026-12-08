@@ -320,4 +320,44 @@ public final class SqliteEnrollmentDao {
             }
         }
     }
+
+    /**
+     * Checks whether a developer is already enrolled in a bootcamp
+     * using a caller-managed connection.
+     *
+     * This operation does not commit, roll back, or close
+     * the supplied connection.
+     *
+     * @param connection  the caller-managed connection
+     * @param developerId the persisted developer identifier
+     * @param bootcampId  the persisted bootcamp identifier
+     * @return true if the enrollment exists, otherwise false
+     * @throws NullPointerException if connection is null
+     * @throws SQLException         if the query fails
+     */
+    public boolean existsByDeveloperAndBootcamp(
+            Connection connection,
+            long developerId,
+            long bootcampId) throws SQLException {
+
+        Objects.requireNonNull(
+                connection, "Connection cannot be null");
+
+        String sql = """
+                SELECT 1
+                FROM enrollments
+                WHERE developer_id = ?
+                  AND bootcamp_id = ?
+                """;
+
+        try (PreparedStatement statement = connection.prepareStatement(sql)) {
+
+            statement.setLong(1, developerId);
+            statement.setLong(2, bootcampId);
+
+            try (ResultSet results = statement.executeQuery()) {
+                return results.next();
+            }
+        }
+    }
 }

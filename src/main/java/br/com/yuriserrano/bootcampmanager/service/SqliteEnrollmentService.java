@@ -60,7 +60,9 @@ public final class SqliteEnrollmentService {
      * @return the persisted enrollment
      * @throws IllegalArgumentException if an identifier is invalid,
      *                                  a related entity does not exist,
-     *                                  or the bootcamp is empty or has ended
+     *                                  the bootcamp is empty or has ended,
+     *                                  or the developer is already enrolled
+     *                                  in the bootcamp
      * @throws SQLException             if persistence fails
      */
     public Enrollment enroll(long id, long developerId,
@@ -79,7 +81,9 @@ public final class SqliteEnrollmentService {
      * @return the persisted enrollment with its assigned identifier
      * @throws IllegalArgumentException if an identifier is invalid,
      *                                  a related entity does not exist,
-     *                                  or the bootcamp is empty or has ended
+     *                                  the bootcamp is empty or has ended,
+     *                                  or the developer is already enrolled
+     *                                  in the bootcamp
      * @throws SQLException             if persistence fails
      */
     public Enrollment enroll(long developerId, long bootcampId)
@@ -98,7 +102,9 @@ public final class SqliteEnrollmentService {
      * @return the persisted enrollment
      * @throws IllegalArgumentException if an identifier is invalid,
      *                                  a related entity does not exist,
-     *                                  or the bootcamp is empty or has ended
+     *                                  the bootcamp is empty or has ended,
+     *                                  or the developer is already enrolled
+     *                                  in the bootcamp
      * @throws SQLException             if persistence fails
      */
     private Enrollment enrollInternal(
@@ -136,6 +142,13 @@ public final class SqliteEnrollmentService {
                 if (today.isAfter(bootcamp.getEndDate())) {
                     throw new IllegalArgumentException(
                             "Cannot enroll in a bootcamp that has already ended");
+                }
+
+                if (enrollmentDao.existsByDeveloperAndBootcamp(
+                        connection, developerId, bootcampId)) {
+
+                    throw new IllegalArgumentException(
+                            "Developer is already enrolled in this bootcamp");
                 }
 
                 if (enrollmentId.isPresent()) {

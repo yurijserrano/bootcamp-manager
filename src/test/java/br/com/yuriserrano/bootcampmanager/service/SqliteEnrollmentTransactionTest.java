@@ -24,8 +24,6 @@ import java.util.concurrent.TimeoutException;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.sqlite.SQLiteErrorCode;
-import org.sqlite.SQLiteException;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Course;
@@ -386,13 +384,13 @@ class SqliteEnrollmentTransactionTest {
                                         () -> competingEnrollment.get(
                                                         5, TimeUnit.SECONDS));
 
-                        SQLiteException cause = assertInstanceOf(
-                                        SQLiteException.class,
+                        IllegalArgumentException cause = assertInstanceOf(
+                                        IllegalArgumentException.class,
                                         failure.getCause());
 
                         assertEquals(
-                                        SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE,
-                                        cause.getResultCode());
+                                        "Developer is already enrolled in this bootcamp",
+                                        cause.getMessage());
 
                         Enrollment restored = service
                                         .findById(original.getId())
