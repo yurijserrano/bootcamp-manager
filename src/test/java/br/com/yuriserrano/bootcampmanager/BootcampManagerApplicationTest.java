@@ -1620,6 +1620,267 @@ class BootcampManagerApplicationTest {
         }
 
         @Test
+        void shouldHandleInvalidPersistedContentCoordinatesThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "invalid-content-coordinates-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+                LocalDate endDate = LocalDate.of(2027, 3, 10);
+
+                for (long bootcampId : List.of(1L, 2L, 3L, 4L)) {
+                        repository.insert(new Bootcamp(
+                                        bootcampId,
+                                        "Java Developer",
+                                        "Java Training",
+                                        startDate,
+                                        endDate));
+                }
+
+                Bootcamp validBootcamp = new Bootcamp(
+                                5L,
+                                "Spring Developer",
+                                "Spring Training",
+                                startDate,
+                                endDate);
+
+                validBootcamp.addContent(new Course(
+                                1L,
+                                "Spring Basics",
+                                "Introduction to Spring",
+                                12));
+
+                repository.insert(validBootcamp);
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        assertEquals(
+                                        4,
+                                        statement.executeUpdate("""
+                                                        INSERT INTO contents
+                                                            (bootcamp_id, id, position, kind,
+                                                             title, description,
+                                                             duration_hours, mentorship_date)
+                                                        VALUES
+                                                            (1, 1.5, 0, 'COURSE',
+                                                             'Java Basics', 'Introduction',
+                                                             8, NULL),
+                                                            (2, 'abc', 0, 'COURSE',
+                                                             'Java Basics', 'Introduction',
+                                                             8, NULL),
+                                                            (3, 1, 0.5, 'COURSE',
+                                                             'Java Basics', 'Introduction',
+                                                             8, NULL),
+                                                            (4, 1, 'abc', 'COURSE',
+                                                             'Java Basics', 'Introduction',
+                                                             8, NULL)
+                                                        """));
+                }
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("""
+                                                5
+                                                6
+                                                1
+                                                7
+                                                1
+                                                8
+                                                1
+                                                6
+                                                2
+                                                7
+                                                2
+                                                8
+                                                2
+                                                6
+                                                3
+                                                7
+                                                3
+                                                8
+                                                3
+                                                6
+                                                4
+                                                7
+                                                4
+                                                8
+                                                4
+                                                6
+                                                5
+                                                0
+                                                """),
+                                output,
+                                errors);
+
+                String result = output.toString()
+                                .replace("\r\n", "\n");
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains(
+                                "Unable to retrieve bootcamps."));
+
+                for (String message : List.of(
+                                "Unable to retrieve bootcamp.",
+                                "Unable to add course to bootcamp.",
+                                "Unable to add mentorship to bootcamp.")) {
+
+                        assertEquals(
+                                        4L,
+                                        result.lines()
+                                                        .filter(line -> line.contains(message))
+                                                        .count());
+                }
+
+                assertFalse(result.contains(
+                                "Invalid persisted content ID type"));
+
+                assertFalse(result.contains(
+                                "Invalid persisted content position type"));
+
+                assertFalse(result.contains("SQLException"));
+                assertFalse(result.contains("IllegalStateException"));
+
+                assertFalse(result.contains("Invalid bootcamp ID or course data."));
+                assertFalse(result.contains("Invalid bootcamp ID or mentorship data."));
+
+                assertFalse(result.contains("Course title:"));
+                assertFalse(result.contains("Course description:"));
+                assertFalse(result.contains("Duration in hours:"));
+
+                assertFalse(result.contains("Mentorship title:"));
+                assertFalse(result.contains("Mentorship description:"));
+                assertFalse(result.contains("Mentorship date (yyyy-MM-dd):"));
+
+                assertFalse(result.contains("Course added successfully."));
+                assertFalse(result.contains("Mentorship added successfully."));
+                assertFalse(result.contains("Java Basics"));
+                assertFalse(result.contains("Invalid option."));
+
+                assertTrue(result.contains("Bootcamp found."));
+                assertTrue(result.contains("Spring Developer"));
+
+                assertTrue(result.contains("""
+                                === Content Catalog ===
+                                  Status:       Unlocked
+                                  Contents:     1
+                                  Courses:      1
+                                  Mentorships:  0
+                                  Available XP: 120
+
+                                Content #1 - Course
+                                  ID:          1
+                                  Title:       Spring Basics
+                                  Description: Introduction to Spring
+                                  Duration:    12 hours
+                                  XP:          120
+                                """));
+
+                assertEquals(
+                                1L,
+                                result.lines()
+                                                .filter(line -> line.contains(
+                                                                "=== Content Catalog ==="))
+                                                .count());
+
+                assertTrue(result.contains("Goodbye!"));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT bootcamp_id,
+                                                       id,
+                                                       typeof(id) AS id_type,
+                                                       position,
+                                                       typeof(position) AS position_type,
+                                                       kind,
+                                                       title,
+                                                       description,
+                                                       duration_hours,
+                                                       mentorship_date
+                                                FROM contents
+                                                WHERE bootcamp_id IN (1, 2, 3, 4)
+                                                ORDER BY bootcamp_id, position
+                                                """)) {
+
+                        List<String> expectedIds = List.of(
+                                        "1.5", "abc", "1", "1");
+
+                        List<String> expectedIdTypes = List.of(
+                                        "real", "text", "integer", "integer");
+
+                        List<String> expectedPositions = List.of(
+                                        "0", "0", "0.5", "abc");
+
+                        List<String> expectedPositionTypes = List.of(
+                                        "integer", "integer", "real", "text");
+
+                        for (int index = 0; index < 4; index++) {
+                                assertTrue(results.next());
+
+                                assertEquals(
+                                                index + 1L,
+                                                results.getLong("bootcamp_id"));
+
+                                assertEquals(
+                                                expectedIds.get(index),
+                                                results.getString("id"));
+
+                                assertEquals(
+                                                expectedIdTypes.get(index),
+                                                results.getString("id_type"));
+
+                                assertEquals(
+                                                expectedPositions.get(index),
+                                                results.getString("position"));
+
+                                assertEquals(
+                                                expectedPositionTypes.get(index),
+                                                results.getString("position_type"));
+
+                                assertEquals("COURSE", results.getString("kind"));
+                                assertEquals("Java Basics", results.getString("title"));
+                                assertEquals("Introduction", results.getString("description"));
+                                assertEquals(8, results.getInt("duration_hours"));
+
+                                results.getString("mentorship_date");
+                                assertTrue(results.wasNull());
+                        }
+
+                        assertFalse(results.next());
+                }
+
+                Bootcamp restored = repository.findById(5L)
+                                .orElseThrow();
+
+                assertEquals("Spring Developer", restored.getName());
+                assertFalse(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+                assertEquals(120L, restored.getTotalAvailableXp());
+
+                Course existing = assertInstanceOf(
+                                Course.class,
+                                restored.getContents().get(0));
+
+                assertEquals(1L, existing.getId());
+                assertEquals("Spring Basics", existing.getTitle());
+                assertEquals("Introduction to Spring", existing.getDescription());
+                assertEquals(12, existing.getDurationHours());
+        }
+
+        @Test
         void shouldHandleInvalidPersistedBootcampDataThroughCli()
                         throws Exception {
 

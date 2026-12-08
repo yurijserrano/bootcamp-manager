@@ -923,6 +923,205 @@ class SqliteBootcampContentDaoTest {
         }
 
         @Test
+        void shouldRejectPersistedNonIntegerContentIds()
+                        throws SQLException {
+
+                dao.insert(createBootcamp(1L));
+                dao.insert(createBootcamp(2L));
+
+                executeSql("""
+                                INSERT INTO contents
+                                    (bootcamp_id, id, position, kind,
+                                     title, description,
+                                     duration_hours, mentorship_date)
+                                VALUES
+                                    (1, 1.5, 0, 'COURSE',
+                                     'Java Basics', 'Introduction',
+                                     8, NULL),
+                                    (2, 'abc', 0, 'MENTORSHIP',
+                                     'Career Guidance', 'Career mentoring',
+                                     NULL, '2027-01-20')
+                                """);
+
+                for (long bootcampId : List.of(1L, 2L)) {
+                        SQLException failure = assertThrows(
+                                        SQLException.class,
+                                        () -> dao.findById(bootcampId));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Invalid persisted content ID type"));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Bootcamp ID: " + bootcampId));
+                }
+
+                assertThrows(
+                                SQLException.class,
+                                dao::findAllById);
+        }
+
+        @Test
+        void shouldRejectPersistedNonIntegerContentPositions()
+                        throws SQLException {
+
+                dao.insert(createBootcamp(1L));
+                dao.insert(createBootcamp(2L));
+
+                executeSql("""
+                                INSERT INTO contents
+                                    (bootcamp_id, id, position, kind,
+                                     title, description,
+                                     duration_hours, mentorship_date)
+                                VALUES
+                                    (1, 1, 0.5, 'COURSE',
+                                     'Java Basics', 'Introduction',
+                                     8, NULL),
+                                    (2, 1, 'abc', 'MENTORSHIP',
+                                     'Career Guidance', 'Career mentoring',
+                                     NULL, '2027-01-20')
+                                """);
+
+                for (long bootcampId : List.of(1L, 2L)) {
+                        SQLException failure = assertThrows(
+                                        SQLException.class,
+                                        () -> dao.findById(bootcampId));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Invalid persisted content position type"));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Bootcamp ID: " + bootcampId));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "content ID: 1"));
+                }
+
+                assertThrows(
+                                SQLException.class,
+                                dao::findAllById);
+        }
+
+        @Test
+        void shouldRejectContentAdditionWhenPersistedCoordinatesAreInvalid()
+                        throws SQLException {
+
+                for (long bootcampId : List.of(1L, 2L, 3L)) {
+                        dao.insert(createBootcamp(bootcampId));
+                }
+
+                executeSql("""
+                                INSERT INTO contents
+                                    (bootcamp_id, id, position, kind,
+                                     title, description,
+                                     duration_hours, mentorship_date)
+                                VALUES
+                                    (1, 1.5, 0, 'COURSE',
+                                     'Java Basics', 'Introduction',
+                                     8, NULL),
+                                    (2, 1, 0.5, 'COURSE',
+                                     'Java Basics', 'Introduction',
+                                     8, NULL),
+                                    (3, 1, 'abc', 'COURSE',
+                                     'Java Basics', 'Introduction',
+                                     8, NULL)
+                                """);
+
+                for (long bootcampId : List.of(1L, 2L, 3L)) {
+                        SQLException courseFailure = assertThrows(
+                                        SQLException.class,
+                                        () -> dao.addCourse(
+                                                        bootcampId,
+                                                        "Java OOP",
+                                                        "Object-oriented programming",
+                                                        12));
+
+                        SQLException mentorshipFailure = assertThrows(
+                                        SQLException.class,
+                                        () -> dao.addMentorship(
+                                                        bootcampId,
+                                                        "Career Guidance",
+                                                        "Career mentoring",
+                                                        LocalDate.of(2027, 1, 20)));
+
+                        String expectedMessage = bootcampId == 1L
+                                        ? "Invalid persisted content ID type"
+                                        : "Invalid persisted content position type";
+
+                        for (SQLException failure : List.of(
+                                        courseFailure, mentorshipFailure)) {
+
+                                assertTrue(failure.getMessage().contains(
+                                                expectedMessage));
+
+                                assertTrue(failure.getMessage().contains(
+                                                "Bootcamp ID: " + bootcampId));
+                        }
+                }
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT bootcamp_id,
+                                                       id,
+                                                       typeof(id) AS id_type,
+                                                       position,
+                                                       typeof(position) AS position_type,
+                                                       kind,
+                                                       title,
+                                                       description,
+                                                       duration_hours,
+                                                       mentorship_date
+                                                FROM contents
+                                                ORDER BY bootcamp_id, position
+                                                """)) {
+
+                        List<String> expectedIds = List.of("1.5", "1", "1");
+                        List<String> expectedIdTypes = List.of(
+                                        "real", "integer", "integer");
+
+                        List<String> expectedPositions = List.of(
+                                        "0", "0.5", "abc");
+
+                        List<String> expectedPositionTypes = List.of(
+                                        "integer", "real", "text");
+
+                        for (int index = 0; index < 3; index++) {
+                                assertTrue(results.next());
+
+                                assertEquals(
+                                                index + 1L,
+                                                results.getLong("bootcamp_id"));
+
+                                assertEquals(
+                                                expectedIds.get(index),
+                                                results.getString("id"));
+
+                                assertEquals(
+                                                expectedIdTypes.get(index),
+                                                results.getString("id_type"));
+
+                                assertEquals(
+                                                expectedPositions.get(index),
+                                                results.getString("position"));
+
+                                assertEquals(
+                                                expectedPositionTypes.get(index),
+                                                results.getString("position_type"));
+
+                                assertEquals("COURSE", results.getString("kind"));
+                                assertEquals("Java Basics", results.getString("title"));
+                                assertEquals("Introduction", results.getString("description"));
+                                assertEquals(8, results.getInt("duration_hours"));
+
+                                results.getString("mentorship_date");
+                                assertTrue(results.wasNull());
+                        }
+
+                        assertFalse(results.next());
+                }
+        }
+
+        @Test
         void shouldRejectInvalidPersistedBootcampDates()
                         throws SQLException {
 

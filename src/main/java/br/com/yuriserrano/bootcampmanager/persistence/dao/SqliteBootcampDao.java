@@ -274,6 +274,9 @@ public final class SqliteBootcampDao {
                     b.end_date,
                     b.contents_locked,
                     c.id AS content_id,
+                    typeof(c.id) AS content_id_storage_type,
+                    c.position AS content_position,
+                    typeof(c.position) AS position_storage_type,
                     c.kind AS content_kind,
                     c.title AS content_title,
                     c.description AS content_description,
@@ -314,10 +317,38 @@ public final class SqliteBootcampDao {
                 boolean locked = results.getInt("contents_locked") == 1;
 
                 do {
+                    String contentIdStorageType = results.getString(
+                            "content_id_storage_type");
+
+                    if ("null".equals(contentIdStorageType)) {
+                        continue;
+                    }
+
+                    if (!"integer".equals(contentIdStorageType)) {
+                        throw new SQLException(
+                                "Invalid persisted content ID type. Bootcamp ID: "
+                                        + id);
+                    }
+
                     long contentId = results.getLong("content_id");
 
-                    if (results.wasNull()) {
-                        continue;
+                    String positionStorageType = results.getString(
+                            "position_storage_type");
+
+                    if (!"integer".equals(positionStorageType)) {
+                        throw new SQLException(
+                                "Invalid persisted content position type. "
+                                        + "Bootcamp ID: " + id
+                                        + ", content ID: " + contentId);
+                    }
+
+                    long position = results.getLong("content_position");
+
+                    if (position < 0) {
+                        throw new SQLException(
+                                "Invalid persisted content position. "
+                                        + "Bootcamp ID: " + id
+                                        + ", content ID: " + contentId);
                     }
 
                     String title = results.getString("content_title");
