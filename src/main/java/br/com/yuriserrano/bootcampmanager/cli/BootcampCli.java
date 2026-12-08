@@ -11,6 +11,7 @@ import java.util.Optional;
 import java.util.Scanner;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
+import br.com.yuriserrano.bootcampmanager.model.Enrollment;
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Content;
 import br.com.yuriserrano.bootcampmanager.model.Course;
@@ -85,6 +86,7 @@ public final class BootcampCli {
             output.println("6 - Find bootcamp by ID");
             output.println("7 - Add course to bootcamp");
             output.println("8 - Add mentorship to bootcamp");
+            output.println("9 - Enroll developer in bootcamp");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -145,9 +147,84 @@ public final class BootcampCli {
                     }
                 }
 
+                case "9" -> {
+                    if (!enrollDeveloper()) {
+                        return;
+                    }
+                }
+
                 default -> output.println("Invalid option.");
             }
         }
+    }
+
+    /**
+     * Performs an interactive developer enrollment in a bootcamp.
+     *
+     * @return false if the input stream has ended
+     */
+    private boolean enrollDeveloper() {
+        output.print("Developer ID: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String rawDeveloperId = input.nextLine().trim();
+        long developerId;
+
+        try {
+            developerId = Long.parseLong(rawDeveloperId);
+        } catch (NumberFormatException exception) {
+            output.println("Invalid developer ID.");
+            return true;
+        }
+
+        if (developerId <= 0) {
+            output.println("Invalid developer ID.");
+            return true;
+        }
+
+        output.print("Bootcamp ID: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        String rawBootcampId = input.nextLine().trim();
+        long bootcampId;
+
+        try {
+            bootcampId = Long.parseLong(rawBootcampId);
+        } catch (NumberFormatException exception) {
+            output.println("Invalid bootcamp ID.");
+            return true;
+        }
+
+        if (bootcampId <= 0) {
+            output.println("Invalid bootcamp ID.");
+            return true;
+        }
+
+        try {
+            Enrollment enrollment = enrollmentService.enroll(
+                    developerId, bootcampId);
+
+            output.println("Enrollment created successfully.");
+            output.println("Enrollment ID: " + enrollment.getId());
+            output.println("Developer: " + enrollment.getDeveloper().getName());
+            output.println("Bootcamp: " + enrollment.getBootcamp().getName());
+
+        } catch (IllegalArgumentException exception) {
+            output.println("Invalid enrollment request.");
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to create enrollment.");
+        }
+
+        return true;
     }
 
     /**
