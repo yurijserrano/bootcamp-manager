@@ -22,7 +22,6 @@ import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.model.Enrollment;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteConnectionFactory;
 import br.com.yuriserrano.bootcampmanager.persistence.SqliteSchemaMigrator;
-import br.com.yuriserrano.bootcampmanager.service.EnrollmentService;
 
 class SqliteEnrollmentDaoTest {
 
@@ -173,6 +172,68 @@ class SqliteEnrollmentDaoTest {
         }
 
         @Test
+        void shouldRejectDuplicateEnrollmentIdWithoutLockingAnotherBootcamp()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Developer developer = createDeveloper();
+                Bootcamp firstBootcamp = createBootcamp();
+
+                persistDependencies(factory, developer, firstBootcamp);
+
+                Bootcamp secondBootcamp = new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 2, 10));
+
+                secondBootcamp.addContent(new Course(
+                                10L, "Spring Basics", "Introduction", 12));
+
+                SqliteBootcampDao bootcampDao = new SqliteBootcampDao(factory);
+
+                bootcampDao.insert(secondBootcamp);
+
+                SqliteEnrollmentDao dao = new SqliteEnrollmentDao(factory);
+
+                dao.insert(new Enrollment(
+                                100L, developer, firstBootcamp));
+
+                assertThrows(SQLException.class,
+                                () -> dao.insert(new Enrollment(
+                                                100L, developer, secondBootcamp)));
+
+                Enrollment restored = dao.findById(100L)
+                                .orElseThrow();
+
+                assertEquals(firstBootcamp.getId(),
+                                restored.getBootcamp().getId());
+
+                assertTrue(restored.getBootcamp().isContentsLocked());
+
+                assertFalse(secondBootcamp.isContentsLocked());
+
+                Bootcamp restoredSecondBootcamp = bootcampDao
+                                .findById(secondBootcamp.getId())
+                                .orElseThrow();
+
+                assertFalse(restoredSecondBootcamp.isContentsLocked());
+                assertEquals(1, restoredSecondBootcamp.getContents().size());
+
+                try (Connection connection = factory.openConnection();
+                                PreparedStatement statement = connection.prepareStatement(
+                                                "SELECT COUNT(*) FROM enrollments");
+                                ResultSet results = statement.executeQuery()) {
+
+                        assertTrue(results.next());
+                        assertEquals(1, results.getInt(1));
+                }
+        }
+
+        @Test
         void shouldRejectEnrollmentWithCompletedContents() throws Exception {
 
                 SqliteConnectionFactory factory = createFactory();
@@ -183,13 +244,10 @@ class SqliteEnrollmentDaoTest {
 
                 persistDependencies(factory, developer, bootcamp);
 
-                EnrollmentService service = new EnrollmentService();
-
-                Enrollment enrollment = service.enroll(
+                Enrollment enrollment = new Enrollment(
                                 100L, developer, bootcamp);
 
-                service.completeContent(100L, 10L);
-
+                enrollment.completeContent(10L);
                 assertThrows(IllegalArgumentException.class,
                                 () -> new SqliteEnrollmentDao(factory)
                                                 .insert(enrollment));

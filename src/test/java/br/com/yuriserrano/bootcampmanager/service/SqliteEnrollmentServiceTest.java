@@ -313,6 +313,116 @@ class SqliteEnrollmentServiceTest {
         }
 
         @Test
+        void shouldAllowDeveloperInDifferentBootcamps()
+                        throws Exception {
+
+                Bootcamp secondBootcamp = new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 2, 10));
+
+                secondBootcamp.addContent(new Course(
+                                10L, "Spring Basics", "Introduction", 12));
+
+                new SqliteBootcampDao(factory).insert(secondBootcamp);
+
+                EnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                Enrollment first = service.enroll(1L, 1L);
+                Enrollment second = service.enroll(1L, 2L);
+
+                assertTrue(first.getId() > 0);
+                assertTrue(second.getId() > 0);
+                assertTrue(first.getId() != second.getId());
+
+                service.completeContent(first.getId(), 10L);
+
+                EnrollmentService reopenedService = new SqliteEnrollmentService(
+                                createFactory(), ENROLLMENT_CLOCK);
+
+                Enrollment restoredFirst = reopenedService
+                                .findById(first.getId())
+                                .orElseThrow();
+
+                Enrollment restoredSecond = reopenedService
+                                .findById(second.getId())
+                                .orElseThrow();
+
+                assertEquals(1L, restoredFirst.getDeveloper().getId());
+                assertEquals(1L, restoredSecond.getDeveloper().getId());
+
+                assertEquals(1L, restoredFirst.getBootcamp().getId());
+                assertEquals(2L, restoredSecond.getBootcamp().getId());
+
+                assertTrue(restoredFirst.getBootcamp().isContentsLocked());
+                assertTrue(restoredSecond.getBootcamp().isContentsLocked());
+
+                assertEquals(1, restoredFirst.getCompletedContents().size());
+                assertTrue(restoredFirst.getPendingContents().isEmpty());
+                assertEquals(80L, restoredFirst.getEarnedXp());
+
+                assertTrue(restoredSecond.getCompletedContents().isEmpty());
+                assertEquals(1, restoredSecond.getPendingContents().size());
+                assertEquals(0L, restoredSecond.getEarnedXp());
+        }
+
+        @Test
+        void shouldAllowDifferentDevelopersInSameBootcamp()
+                        throws Exception {
+
+                Developer secondDeveloper = new Developer(
+                                2L, "Yuri", "yuri@example.com");
+
+                new SqliteDeveloperDao(factory).insert(secondDeveloper);
+
+                EnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                Enrollment first = service.enroll(1L, 1L);
+
+                assertTrue(first.getBootcamp().isContentsLocked());
+
+                Enrollment second = service.enroll(2L, 1L);
+
+                assertTrue(first.getId() > 0);
+                assertTrue(second.getId() > 0);
+                assertTrue(first.getId() != second.getId());
+
+                service.completeContent(first.getId(), 10L);
+
+                EnrollmentService reopenedService = new SqliteEnrollmentService(
+                                createFactory(), ENROLLMENT_CLOCK);
+
+                Enrollment restoredFirst = reopenedService
+                                .findById(first.getId())
+                                .orElseThrow();
+
+                Enrollment restoredSecond = reopenedService
+                                .findById(second.getId())
+                                .orElseThrow();
+
+                assertEquals(1L, restoredFirst.getDeveloper().getId());
+                assertEquals(2L, restoredSecond.getDeveloper().getId());
+
+                assertEquals(1L, restoredFirst.getBootcamp().getId());
+                assertEquals(1L, restoredSecond.getBootcamp().getId());
+
+                assertTrue(restoredFirst.getBootcamp().isContentsLocked());
+                assertTrue(restoredSecond.getBootcamp().isContentsLocked());
+
+                assertEquals(1, restoredFirst.getCompletedContents().size());
+                assertTrue(restoredFirst.getPendingContents().isEmpty());
+                assertEquals(80L, restoredFirst.getEarnedXp());
+
+                assertTrue(restoredSecond.getCompletedContents().isEmpty());
+                assertEquals(1, restoredSecond.getPendingContents().size());
+                assertEquals(0L, restoredSecond.getEarnedXp());
+        }
+
+        @Test
         void shouldReturnEmptyForUnknownEnrollment() throws Exception {
 
                 SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
@@ -595,10 +705,21 @@ class SqliteEnrollmentServiceTest {
 
                 SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
+                Enrollment enrollment = service.enroll(1L, 1L);
+
                 assertThrows(IllegalArgumentException.class,
                                 () -> service.completeContent(999L, 10L));
 
                 assertTrue(service.findById(999L).isEmpty());
+
+                Enrollment restored = new SqliteEnrollmentService(
+                                createFactory(), ENROLLMENT_CLOCK)
+                                .findById(enrollment.getId())
+                                .orElseThrow();
+
+                assertTrue(restored.getCompletedContents().isEmpty());
+                assertEquals(1, restored.getPendingContents().size());
+                assertEquals(0L, restored.getEarnedXp());
         }
 
         @Test

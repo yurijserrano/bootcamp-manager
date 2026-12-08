@@ -18,7 +18,7 @@ import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteEnrollmentDao;
 /**
  * Coordinates enrollment operations backed by SQLite.
  */
-public final class SqliteEnrollmentService {
+public final class SqliteEnrollmentService implements EnrollmentService {
 
     private final SqliteConnectionFactory connectionFactory;
     private final Clock clock;
@@ -64,6 +64,7 @@ public final class SqliteEnrollmentService {
      *                                  in the bootcamp
      * @throws IllegalStateException    if persistence fails
      */
+    @Override
     public Enrollment enroll(long developerId, long bootcampId) {
 
         if (developerId <= 0) {
@@ -137,6 +138,7 @@ public final class SqliteEnrollmentService {
      * @return the enrollment, or an empty Optional if not found
      * @throws IllegalStateException if persistence fails
      */
+    @Override
     public Optional<Enrollment> findById(long id) {
         try {
             return enrollmentDao.findById(id);
@@ -158,6 +160,7 @@ public final class SqliteEnrollmentService {
      * @throws IllegalStateException    if the content is already completed
      *                                  or persistence fails
      */
+    @Override
     public void completeContent(long enrollmentId, long contentId) {
         try (Connection connection = connectionFactory.openImmediateTransaction()) {
 
