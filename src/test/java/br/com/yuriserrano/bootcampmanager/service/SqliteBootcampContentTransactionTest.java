@@ -12,7 +12,9 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -42,6 +44,12 @@ import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteEnrollmentDao;
 
 class SqliteBootcampContentTransactionTest {
+
+        private static final Clock ENROLLMENT_CLOCK = Clock.fixed(
+                        LocalDate.of(2027, 1, 20)
+                                        .atStartOfDay(ZoneOffset.UTC)
+                                        .toInstant(),
+                        ZoneOffset.UTC);
 
         @TempDir
         Path tempDir;
@@ -290,7 +298,7 @@ class SqliteBootcampContentTransactionTest {
                 assertEquals(List.of(1L), contentIds(restored));
                 assertEquals(List.of(0L), findPositions());
 
-                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory())
+                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 
@@ -312,7 +320,8 @@ class SqliteBootcampContentTransactionTest {
         void shouldIncludeCommittedCourseWhenConcurrentEnrollmentWaits()
                         throws Exception {
 
-                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(createFactory());
+                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(createFactory(),
+                                ENROLLMENT_CLOCK);
 
                 CountDownLatch started = new CountDownLatch(1);
 
@@ -397,7 +406,7 @@ class SqliteBootcampContentTransactionTest {
                 assertEquals(12, persisted.getDurationHours());
                 assertEquals(120, persisted.calculateXp());
 
-                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory())
+                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 
@@ -415,7 +424,8 @@ class SqliteBootcampContentTransactionTest {
 
                 SqliteBootcampDao bootcampDao = new SqliteBootcampDao(createFactory());
 
-                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(createFactory());
+                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(createFactory(),
+                                ENROLLMENT_CLOCK);
 
                 CountDownLatch ready = new CountDownLatch(2);
                 CountDownLatch start = new CountDownLatch(1);
@@ -493,7 +503,7 @@ class SqliteBootcampContentTransactionTest {
                                                 : List.of(0L),
                                 findPositions());
 
-                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory())
+                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 
@@ -853,7 +863,7 @@ class SqliteBootcampContentTransactionTest {
                 assertEquals(8, existing.getDurationHours());
                 assertEquals(80, existing.calculateXp());
 
-                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory())
+                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 
@@ -877,7 +887,8 @@ class SqliteBootcampContentTransactionTest {
         void shouldIncludeCommittedMentorshipWhenConcurrentEnrollmentWaits()
                         throws Exception {
 
-                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(createFactory());
+                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(createFactory(),
+                                ENROLLMENT_CLOCK);
 
                 CountDownLatch started = new CountDownLatch(1);
 
@@ -966,7 +977,7 @@ class SqliteBootcampContentTransactionTest {
                 assertEquals(LocalDate.of(2027, 1, 20), persisted.getDate());
                 assertEquals(30, persisted.calculateXp());
 
-                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory())
+                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 
@@ -989,7 +1000,8 @@ class SqliteBootcampContentTransactionTest {
 
                 SqliteBootcampDao bootcampDao = new SqliteBootcampDao(createFactory());
 
-                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(createFactory());
+                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(createFactory(),
+                                ENROLLMENT_CLOCK);
 
                 LocalDate mentorshipDate = LocalDate.of(2027, 1, 20);
 
@@ -1102,7 +1114,7 @@ class SqliteBootcampContentTransactionTest {
                         assertEquals(30, persisted.calculateXp());
                 }
 
-                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory())
+                Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 

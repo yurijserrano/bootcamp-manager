@@ -2,6 +2,8 @@ package br.com.yuriserrano.bootcampmanager.service;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.time.Clock;
+import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.OptionalLong;
@@ -20,21 +22,29 @@ import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteEnrollmentDao;
 public final class SqliteEnrollmentService {
 
     private final SqliteConnectionFactory connectionFactory;
+    private final Clock clock;
     private final SqliteDeveloperDao developerDao;
     private final SqliteBootcampDao bootcampDao;
     private final SqliteEnrollmentDao enrollmentDao;
 
     /**
-     * Creates a SQLite-backed enrollment service.
+     * Creates a SQLite-backed enrollment service
+     * using an explicitly supplied clock.
      *
      * @param connectionFactory the configured connection factory
-     * @throws NullPointerException if connectionFactory is null
+     * @param clock             the clock used for date validation
+     * @throws NullPointerException if an argument is null
      */
-    public SqliteEnrollmentService(SqliteConnectionFactory connectionFactory) {
+    public SqliteEnrollmentService(
+            SqliteConnectionFactory connectionFactory,
+            Clock clock) {
 
-        Objects.requireNonNull(connectionFactory, "Connection factory cannot be null");
+        this.connectionFactory = Objects.requireNonNull(
+                connectionFactory, "Connection factory cannot be null");
 
-        this.connectionFactory = connectionFactory;
+        this.clock = Objects.requireNonNull(
+                clock, "Clock cannot be null");
+
         this.developerDao = new SqliteDeveloperDao(connectionFactory);
         this.bootcampDao = new SqliteBootcampDao(connectionFactory);
         this.enrollmentDao = new SqliteEnrollmentDao(connectionFactory);
@@ -106,6 +116,13 @@ public final class SqliteEnrollmentService {
                         .findById(connection, bootcampId)
                         .orElseThrow(() -> new SQLException(
                                 "Bootcamp not found: " + bootcampId));
+
+                LocalDate today = LocalDate.now(clock);
+
+                if (today.isAfter(bootcamp.getEndDate())) {
+                    throw new IllegalArgumentException(
+                            "Cannot enroll in a bootcamp that has already ended");
+                }
 
                 if (enrollmentId.isPresent()) {
                     enrollment = new Enrollment(

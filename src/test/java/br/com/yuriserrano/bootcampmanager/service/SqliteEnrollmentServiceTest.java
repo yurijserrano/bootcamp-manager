@@ -7,7 +7,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.nio.file.Path;
 import java.sql.SQLException;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -23,6 +25,12 @@ import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteBootcampDao;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 
 class SqliteEnrollmentServiceTest {
+
+        private static final Clock ENROLLMENT_CLOCK = Clock.fixed(
+                        LocalDate.of(2027, 1, 20)
+                                        .atStartOfDay(ZoneOffset.UTC)
+                                        .toInstant(),
+                        ZoneOffset.UTC);
 
         @TempDir
         Path tempDir;
@@ -57,11 +65,138 @@ class SqliteEnrollmentServiceTest {
                 new SqliteBootcampDao(factory).insert(bootcamp);
         }
 
+        private SqliteEnrollmentService createServiceAt(LocalDate date) {
+
+                Clock clock = Clock.fixed(
+                                date.atStartOfDay(ZoneOffset.UTC).toInstant(),
+                                ZoneOffset.UTC);
+
+                return new SqliteEnrollmentService(factory, clock);
+        }
+
+        private void assertEnrollmentAllowedOn(LocalDate date)
+                        throws SQLException {
+
+                SqliteEnrollmentService service = createServiceAt(date);
+
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                assertTrue(enrollment.getId() > 0);
+                assertEquals(1L, enrollment.getDeveloper().getId());
+                assertEquals(1L, enrollment.getBootcamp().getId());
+                assertTrue(enrollment.getBootcamp().isContentsLocked());
+
+                assertTrue(service.findById(enrollment.getId()).isPresent());
+        }
+
+        private void assertNoEnrollmentWasPersisted()
+                        throws SQLException {
+
+                try (var connection = factory.openConnection();
+                                var statement = connection.createStatement();
+                                var results = statement.executeQuery(
+                                                "SELECT COUNT(*) FROM enrollments")) {
+
+                        assertTrue(results.next());
+                        assertEquals(0L, results.getLong(1));
+                }
+
+                Bootcamp restored = new SqliteBootcampDao(factory)
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertFalse(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+        }
+
+        @Test
+        void shouldAllowEnrollmentBeforeBootcampStart()
+                        throws Exception {
+
+                assertEnrollmentAllowedOn(
+                                LocalDate.of(2027, 1, 9));
+        }
+
+        @Test
+        void shouldAllowEnrollmentOnBootcampStartDate()
+                        throws Exception {
+
+                assertEnrollmentAllowedOn(
+                                LocalDate.of(2027, 1, 10));
+        }
+
+        @Test
+        void shouldAllowEnrollmentDuringBootcamp()
+                        throws Exception {
+
+                assertEnrollmentAllowedOn(
+                                LocalDate.of(2027, 1, 25));
+        }
+
+        @Test
+        void shouldAllowEnrollmentOnBootcampEndDate()
+                        throws Exception {
+
+                assertEnrollmentAllowedOn(
+                                LocalDate.of(2027, 2, 10));
+        }
+
+        @Test
+        void shouldRejectGeneratedEnrollmentAfterBootcampEnd()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createServiceAt(
+                                LocalDate.of(2027, 2, 11));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> service.enroll(1L, 1L));
+
+                assertNoEnrollmentWasPersisted();
+        }
+
+        @Test
+        void shouldRejectExplicitEnrollmentAfterBootcampEnd()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createServiceAt(
+                                LocalDate.of(2027, 2, 11));
+
+                assertThrows(IllegalArgumentException.class,
+                                () -> service.enroll(100L, 1L, 1L));
+
+                assertNoEnrollmentWasPersisted();
+        }
+
+        @Test
+        void shouldRestoreHistoricalEnrollmentAfterBootcampEnd()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createServiceAt(
+                                LocalDate.of(2027, 2, 10));
+
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                SqliteEnrollmentService laterService = createServiceAt(
+                                LocalDate.of(2027, 2, 11));
+
+                Enrollment restored = laterService
+                                .findById(enrollment.getId())
+                                .orElseThrow();
+
+                assertEquals(enrollment.getId(), restored.getId());
+                assertEquals(1L, restored.getDeveloper().getId());
+                assertEquals(1L, restored.getBootcamp().getId());
+
+                assertTrue(restored.getBootcamp().isContentsLocked());
+                assertTrue(restored.getCompletedContents().isEmpty());
+                assertEquals(0L, restored.getEarnedXp());
+        }
+
         @Test
         void shouldEnrollWithGeneratedIdAndRestoreAcrossServiceInstances()
                         throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 Enrollment enrolled = service.enroll(1L, 1L);
 
@@ -74,7 +209,8 @@ class SqliteEnrollmentServiceTest {
                 assertEquals(1, enrolled.getPendingContents().size());
                 assertEquals(0L, enrolled.getEarnedXp());
 
-                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory());
+                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory(),
+                                ENROLLMENT_CLOCK);
 
                 Enrollment restored = reopenedService
                                 .findById(enrolled.getId())
@@ -94,7 +230,7 @@ class SqliteEnrollmentServiceTest {
         void shouldRejectDuplicateEnrollmentWithGeneratedId()
                         throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 Enrollment original = service.enroll(1L, 1L);
 
@@ -124,14 +260,15 @@ class SqliteEnrollmentServiceTest {
         @Test
         void shouldEnrollAndRestoreAcrossServiceInstances() throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 Enrollment enrolled = service.enroll(100L, 1L, 1L);
 
                 assertEquals(100L, enrolled.getId());
                 assertTrue(enrolled.getBootcamp().isContentsLocked());
 
-                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory());
+                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory(),
+                                ENROLLMENT_CLOCK);
 
                 Enrollment restored = reopenedService.findById(100L)
                                 .orElseThrow();
@@ -147,7 +284,7 @@ class SqliteEnrollmentServiceTest {
         @Test
         void shouldReturnEmptyForUnknownEnrollment() throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 assertTrue(service.findById(999L).isEmpty());
         }
@@ -155,7 +292,7 @@ class SqliteEnrollmentServiceTest {
         @Test
         void shouldRejectEnrollmentWithUnknownDeveloper() throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 assertThrows(SQLException.class,
                                 () -> service.enroll(100L, 999L, 1L));
@@ -171,7 +308,7 @@ class SqliteEnrollmentServiceTest {
 
         @Test
         void shouldRejectEnrollmentWithUnknownBootcamp() throws Exception {
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 assertThrows(SQLException.class,
                                 () -> service.enroll(100L, 1L, 999L));
@@ -182,7 +319,7 @@ class SqliteEnrollmentServiceTest {
         @Test
         void shouldRejectDuplicateDeveloperEnrollment() throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 service.enroll(100L, 1L, 1L);
 
@@ -196,12 +333,13 @@ class SqliteEnrollmentServiceTest {
         @Test
         void shouldCompleteAndRestoreContentAcrossServiceInstances() throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 service.enroll(100L, 1L, 1L);
                 service.completeContent(100L, 10L);
 
-                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory());
+                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory(),
+                                ENROLLMENT_CLOCK);
 
                 Enrollment restored = reopenedService.findById(100L)
                                 .orElseThrow();
@@ -217,7 +355,7 @@ class SqliteEnrollmentServiceTest {
         @Test
         void shouldRejectCompletionForUnknownEnrollment() throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 assertThrows(IllegalArgumentException.class,
                                 () -> service.completeContent(999L, 10L));
@@ -227,14 +365,14 @@ class SqliteEnrollmentServiceTest {
 
         @Test
         void shouldRejectUnknownContentWithoutPersistingProgress() throws Exception {
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 service.enroll(100L, 1L, 1L);
 
                 assertThrows(IllegalArgumentException.class,
                                 () -> service.completeContent(100L, 999L));
 
-                Enrollment restored = new SqliteEnrollmentService(createFactory())
+                Enrollment restored = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 
@@ -246,7 +384,7 @@ class SqliteEnrollmentServiceTest {
         @Test
         void shouldRejectDuplicateContentCompletion() throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 service.enroll(100L, 1L, 1L);
                 service.completeContent(100L, 10L);
@@ -254,7 +392,7 @@ class SqliteEnrollmentServiceTest {
                 assertThrows(IllegalStateException.class,
                                 () -> service.completeContent(100L, 10L));
 
-                Enrollment restored = new SqliteEnrollmentService(createFactory())
+                Enrollment restored = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 

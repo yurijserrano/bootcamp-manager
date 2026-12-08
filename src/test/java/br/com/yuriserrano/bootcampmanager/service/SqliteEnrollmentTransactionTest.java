@@ -11,7 +11,9 @@ import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.time.Clock;
 import java.time.LocalDate;
+import java.time.ZoneOffset;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -36,6 +38,12 @@ import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteEnrollmentDao;
 
 class SqliteEnrollmentTransactionTest {
+
+        private static final Clock ENROLLMENT_CLOCK = Clock.fixed(
+                        LocalDate.of(2027, 1, 20)
+                                        .atStartOfDay(ZoneOffset.UTC)
+                                        .toInstant(),
+                        ZoneOffset.UTC);
 
         @TempDir
         Path tempDir;
@@ -67,7 +75,7 @@ class SqliteEnrollmentTransactionTest {
                 new SqliteDeveloperDao(factory).insert(developer);
                 new SqliteBootcampDao(factory).insert(bootcamp);
 
-                return new SqliteEnrollmentService(factory);
+                return new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
         }
 
         private SqliteEnrollmentService createEnrolledService()
@@ -88,7 +96,8 @@ class SqliteEnrollmentTransactionTest {
 
                 service.completeContent(100L, 10L);
 
-                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory());
+                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory(),
+                                ENROLLMENT_CLOCK);
 
                 Enrollment restored = reopenedService
                                 .findById(100L)
@@ -133,7 +142,7 @@ class SqliteEnrollmentTransactionTest {
                                 () -> service.completeContent(100L, 10L));
 
                 Enrollment restored = new SqliteEnrollmentService(
-                                createFactory())
+                                createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 
@@ -224,7 +233,7 @@ class SqliteEnrollmentTransactionTest {
                 assertTrue(enrollment.getBootcamp().isContentsLocked());
 
                 Enrollment restored = new SqliteEnrollmentService(
-                                createFactory())
+                                createFactory(), ENROLLMENT_CLOCK)
                                 .findById(100L)
                                 .orElseThrow();
 
