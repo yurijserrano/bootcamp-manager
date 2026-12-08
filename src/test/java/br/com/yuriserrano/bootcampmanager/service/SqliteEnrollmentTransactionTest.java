@@ -232,6 +232,48 @@ class SqliteEnrollmentTransactionTest {
         }
 
         @Test
+        void shouldRollbackGeneratedEnrollmentWhenPersistenceFails()
+                        throws Exception {
+
+                SqliteEnrollmentService service = createServiceWithDependencies();
+
+                SqliteConnectionFactory factory = createFactory();
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        statement.executeUpdate("""
+                                        CREATE TRIGGER reject_generated_enrollment_for_test
+                                        AFTER INSERT ON enrollments
+                                        BEGIN
+                                            SELECT RAISE(
+                                                FAIL, 'Simulated generated enrollment failure'
+                                            );
+                                        END
+                                        """);
+                }
+
+                assertThrows(SQLException.class,
+                                () -> service.enroll(1L, 1L));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                var results = statement.executeQuery(
+                                                "SELECT COUNT(*) FROM enrollments")) {
+
+                        assertTrue(results.next());
+                        assertEquals(0L, results.getLong(1));
+                }
+
+                Bootcamp restored = new SqliteBootcampDao(factory)
+                                .findById(1L)
+                                .orElseThrow();
+
+                assertFalse(restored.isContentsLocked());
+                assertEquals(1, restored.getContents().size());
+        }
+
+        @Test
         void shouldRollbackEnrollmentWhenPersistenceFails()
                         throws Exception {
 

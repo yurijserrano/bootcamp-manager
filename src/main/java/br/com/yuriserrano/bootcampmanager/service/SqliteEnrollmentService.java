@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.OptionalLong;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Developer;
@@ -41,16 +42,54 @@ public final class SqliteEnrollmentService {
 
     /**
      * Enrolls an existing developer in an existing bootcamp
-     * within a single write transaction.
+     * using an explicitly supplied identifier.
      *
      * @param id          the enrollment identifier
      * @param developerId the persisted developer identifier
      * @param bootcampId  the persisted bootcamp identifier
      * @return the persisted enrollment
+     * @throws IllegalArgumentException if enrollment data is invalid
+     * @throws SQLException             if a related entity is missing
+     *                                  or persistence fails
+     */
+    public Enrollment enroll(long id, long developerId,
+            long bootcampId) throws SQLException {
+
+        return enrollInternal(
+                OptionalLong.of(id), developerId, bootcampId);
+    }
+
+    /**
+     * Enrolls an existing developer in an existing bootcamp
+     * using an automatically generated identifier.
+     *
+     * @param developerId the persisted developer identifier
+     * @param bootcampId  the persisted bootcamp identifier
+     * @return the persisted enrollment with its assigned identifier
+     * @throws IllegalArgumentException if enrollment data is invalid
+     * @throws SQLException             if a related entity is missing
+     *                                  or persistence fails
+     */
+    public Enrollment enroll(long developerId, long bootcampId)
+            throws SQLException {
+
+        return enrollInternal(
+                OptionalLong.empty(), developerId, bootcampId);
+    }
+
+    /**
+     * Coordinates enrollment creation within a single write transaction.
+     *
+     * @param enrollmentId the explicit identifier, or empty to generate one
+     * @param developerId  the persisted developer identifier
+     * @param bootcampId   the persisted bootcamp identifier
+     * @return the persisted enrollment
      * @throws SQLException if a related entity is missing
      *                      or persistence fails
      */
-    public Enrollment enroll(long id, long developerId,
+    private Enrollment enrollInternal(
+            OptionalLong enrollmentId,
+            long developerId,
             long bootcampId) throws SQLException {
 
         Enrollment enrollment;
@@ -68,10 +107,18 @@ public final class SqliteEnrollmentService {
                         .orElseThrow(() -> new SQLException(
                                 "Bootcamp not found: " + bootcampId));
 
-                enrollment = new Enrollment(
-                        id, developer, bootcamp);
+                if (enrollmentId.isPresent()) {
+                    enrollment = new Enrollment(
+                            enrollmentId.getAsLong(),
+                            developer,
+                            bootcamp);
 
-                enrollmentDao.insert(connection, enrollment);
+                    enrollmentDao.insert(connection, enrollment);
+
+                } else {
+                    enrollment = enrollmentDao.insertWithGeneratedId(
+                            connection, developer, bootcamp);
+                }
 
                 connection.commit();
 
