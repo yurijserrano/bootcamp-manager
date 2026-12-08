@@ -6,7 +6,6 @@ import java.time.Clock;
 import java.time.LocalDate;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.OptionalLong;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Developer;
@@ -52,29 +51,8 @@ public final class SqliteEnrollmentService {
 
     /**
      * Enrolls an existing developer in an existing bootcamp
-     * using an explicitly supplied identifier.
-     *
-     * @param id          the enrollment identifier
-     * @param developerId the persisted developer identifier
-     * @param bootcampId  the persisted bootcamp identifier
-     * @return the persisted enrollment
-     * @throws IllegalArgumentException if an identifier is invalid,
-     *                                  a related entity does not exist,
-     *                                  the bootcamp is empty or has ended,
-     *                                  or the developer is already enrolled
-     *                                  in the bootcamp
-     * @throws IllegalStateException    if persistence fails
-     */
-    public Enrollment enroll(long id, long developerId,
-            long bootcampId) {
-
-        return enrollInternal(
-                OptionalLong.of(id), developerId, bootcampId);
-    }
-
-    /**
-     * Enrolls an existing developer in an existing bootcamp
-     * using an automatically generated identifier.
+     * using an automatically generated identifier
+     * within a single write transaction.
      *
      * @param developerId the persisted developer identifier
      * @param bootcampId  the persisted bootcamp identifier
@@ -87,29 +65,6 @@ public final class SqliteEnrollmentService {
      * @throws IllegalStateException    if persistence fails
      */
     public Enrollment enroll(long developerId, long bootcampId) {
-
-        return enrollInternal(
-                OptionalLong.empty(), developerId, bootcampId);
-    }
-
-    /**
-     * Coordinates enrollment creation within a single write transaction.
-     *
-     * @param enrollmentId the explicit identifier, or empty to generate one
-     * @param developerId  the persisted developer identifier
-     * @param bootcampId   the persisted bootcamp identifier
-     * @return the persisted enrollment
-     * @throws IllegalArgumentException if an identifier is invalid,
-     *                                  a related entity does not exist,
-     *                                  the bootcamp is empty or has ended,
-     *                                  or the developer is already enrolled
-     *                                  in the bootcamp
-     * @throws IllegalStateException    if persistence fails
-     */
-    private Enrollment enrollInternal(
-            OptionalLong enrollmentId,
-            long developerId,
-            long bootcampId) {
 
         if (developerId <= 0) {
             throw new IllegalArgumentException(
@@ -150,18 +105,8 @@ public final class SqliteEnrollmentService {
                             "Developer is already enrolled in this bootcamp");
                 }
 
-                if (enrollmentId.isPresent()) {
-                    enrollment = new Enrollment(
-                            enrollmentId.getAsLong(),
-                            developer,
-                            bootcamp);
-
-                    enrollmentDao.insert(connection, enrollment);
-
-                } else {
-                    enrollment = enrollmentDao.insertWithGeneratedId(
-                            connection, developer, bootcamp);
-                }
+                enrollment = enrollmentDao.insertWithGeneratedId(
+                        connection, developer, bootcamp);
 
                 connection.commit();
 

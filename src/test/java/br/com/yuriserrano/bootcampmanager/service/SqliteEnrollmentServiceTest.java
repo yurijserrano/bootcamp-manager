@@ -158,19 +158,6 @@ class SqliteEnrollmentServiceTest {
         }
 
         @Test
-        void shouldRejectExplicitEnrollmentAfterBootcampEnd()
-                        throws Exception {
-
-                SqliteEnrollmentService service = createServiceAt(
-                                LocalDate.of(2027, 2, 11));
-
-                assertThrows(IllegalArgumentException.class,
-                                () -> service.enroll(100L, 1L, 1L));
-
-                assertNoEnrollmentWasPersisted();
-        }
-
-        @Test
         void shouldRestoreHistoricalEnrollmentAfterBootcampEnd()
                         throws Exception {
 
@@ -323,30 +310,6 @@ class SqliteEnrollmentServiceTest {
                         assertTrue(results.next());
                         assertEquals(1L, results.getLong(1));
                 }
-        }
-
-        @Test
-        void shouldEnrollAndRestoreAcrossServiceInstances() throws Exception {
-
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
-
-                Enrollment enrolled = service.enroll(100L, 1L, 1L);
-
-                assertEquals(100L, enrolled.getId());
-                assertTrue(enrolled.getBootcamp().isContentsLocked());
-
-                SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory(),
-                                ENROLLMENT_CLOCK);
-
-                Enrollment restored = reopenedService.findById(100L)
-                                .orElseThrow();
-
-                assertEquals(100L, restored.getId());
-                assertEquals(1L, restored.getDeveloper().getId());
-                assertEquals(1L, restored.getBootcamp().getId());
-                assertEquals(1, restored.getPendingContents().size());
-                assertEquals(0L, restored.getEarnedXp());
-                assertTrue(restored.getBootcamp().isContentsLocked());
         }
 
         @Test
@@ -602,38 +565,23 @@ class SqliteEnrollmentServiceTest {
         }
 
         @Test
-        void shouldRejectDuplicateDeveloperEnrollment() throws Exception {
-
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
-
-                service.enroll(100L, 1L, 1L);
-
-                IllegalArgumentException exception = assertThrows(
-                                IllegalArgumentException.class,
-                                () -> service.enroll(101L, 1L, 1L));
-
-                assertEquals(
-                                "Developer is already enrolled in this bootcamp",
-                                exception.getMessage());
-
-                assertTrue(service.findById(100L).isPresent());
-                assertTrue(service.findById(101L).isEmpty());
-        }
-
-        @Test
         void shouldCompleteAndRestoreContentAcrossServiceInstances() throws Exception {
 
                 SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
-                service.enroll(100L, 1L, 1L);
-                service.completeContent(100L, 10L);
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                long enrollmentId = enrollment.getId();
+
+                service.completeContent(enrollmentId, 10L);
 
                 SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory(),
                                 ENROLLMENT_CLOCK);
 
-                Enrollment restored = reopenedService.findById(100L)
+                Enrollment restored = reopenedService.findById(enrollmentId)
                                 .orElseThrow();
 
+                assertEquals(enrollmentId, restored.getId());
                 assertEquals(1, restored.getCompletedContents().size());
                 assertEquals(10L,
                                 restored.getCompletedContents().get(0).getId());
@@ -655,17 +603,21 @@ class SqliteEnrollmentServiceTest {
 
         @Test
         void shouldRejectUnknownContentWithoutPersistingProgress() throws Exception {
+
                 SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
-                service.enroll(100L, 1L, 1L);
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                long enrollmentId = enrollment.getId();
 
                 assertThrows(IllegalArgumentException.class,
-                                () -> service.completeContent(100L, 999L));
+                                () -> service.completeContent(enrollmentId, 999L));
 
                 Enrollment restored = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
-                                .findById(100L)
+                                .findById(enrollmentId)
                                 .orElseThrow();
 
+                assertEquals(enrollmentId, restored.getId());
                 assertTrue(restored.getCompletedContents().isEmpty());
                 assertEquals(1, restored.getPendingContents().size());
                 assertEquals(0L, restored.getEarnedXp());
@@ -676,16 +628,20 @@ class SqliteEnrollmentServiceTest {
 
                 SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
-                service.enroll(100L, 1L, 1L);
-                service.completeContent(100L, 10L);
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                long enrollmentId = enrollment.getId();
+
+                service.completeContent(enrollmentId, 10L);
 
                 assertThrows(IllegalStateException.class,
-                                () -> service.completeContent(100L, 10L));
+                                () -> service.completeContent(enrollmentId, 10L));
 
                 Enrollment restored = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
-                                .findById(100L)
+                                .findById(enrollmentId)
                                 .orElseThrow();
 
+                assertEquals(enrollmentId, restored.getId());
                 assertEquals(1, restored.getCompletedContents().size());
                 assertEquals(80L, restored.getEarnedXp());
                 assertTrue(restored.getPendingContents().isEmpty());

@@ -353,7 +353,7 @@ class SqliteBootcampContentTransactionTest {
                                         started.countDown();
 
                                         return enrollmentService.enroll(
-                                                        100L, 1L, 1L);
+                                                        1L, 1L);
                                 });
 
                                 assertTrue(started.await(
@@ -377,7 +377,7 @@ class SqliteBootcampContentTransactionTest {
                 Enrollment enrollment = competingEnrollment.get(
                                 5, TimeUnit.SECONDS);
 
-                assertEquals(100L, enrollment.getId());
+                assertTrue(enrollment.getId() > 0);
                 assertTrue(enrollment.getBootcamp().isContentsLocked());
 
                 assertEquals(
@@ -407,8 +407,10 @@ class SqliteBootcampContentTransactionTest {
                 assertEquals(120, persisted.calculateXp());
 
                 Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
-                                .findById(100L)
+                                .findById(enrollment.getId())
                                 .orElseThrow();
+
+                assertEquals(enrollment.getId(), restoredEnrollment.getId());
 
                 assertEquals(
                                 List.of(1L, 2L),
@@ -452,7 +454,7 @@ class SqliteBootcampContentTransactionTest {
                         }
 
                         return enrollmentService.enroll(
-                                        100L, 1L, 1L);
+                                        1L, 1L);
                 });
 
                 assertTrue(ready.await(5, TimeUnit.SECONDS));
@@ -485,7 +487,7 @@ class SqliteBootcampContentTransactionTest {
                         expectedIds = List.of(1L);
                 }
 
-                assertEquals(100L, registered.getId());
+                assertTrue(registered.getId() > 0);
                 assertTrue(registered.getBootcamp().isContentsLocked());
 
                 assertEquals(
@@ -504,8 +506,10 @@ class SqliteBootcampContentTransactionTest {
                                 findPositions());
 
                 Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
-                                .findById(100L)
+                                .findById(registered.getId())
                                 .orElseThrow();
+
+                assertEquals(registered.getId(), restoredEnrollment.getId());
 
                 assertEquals(
                                 expectedIds,
@@ -920,7 +924,7 @@ class SqliteBootcampContentTransactionTest {
                                         started.countDown();
 
                                         return enrollmentService.enroll(
-                                                        100L, 1L, 1L);
+                                                        1L, 1L);
                                 });
 
                                 assertTrue(started.await(
@@ -944,7 +948,7 @@ class SqliteBootcampContentTransactionTest {
                 Enrollment enrollment = competingEnrollment.get(
                                 5, TimeUnit.SECONDS);
 
-                assertEquals(100L, enrollment.getId());
+                assertTrue(enrollment.getId() > 0);
                 assertTrue(enrollment.getBootcamp().isContentsLocked());
 
                 assertEquals(
@@ -978,8 +982,10 @@ class SqliteBootcampContentTransactionTest {
                 assertEquals(30, persisted.calculateXp());
 
                 Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
-                                .findById(100L)
+                                .findById(enrollment.getId())
                                 .orElseThrow();
+
+                assertEquals(enrollment.getId(), restoredEnrollment.getId());
 
                 assertTrue(restoredEnrollment.getBootcamp().isContentsLocked());
 
@@ -1030,7 +1036,7 @@ class SqliteBootcampContentTransactionTest {
                         }
 
                         return enrollmentService.enroll(
-                                        100L, 1L, 1L);
+                                        1L, 1L);
                 });
 
                 assertTrue(ready.await(5, TimeUnit.SECONDS));
@@ -1066,7 +1072,7 @@ class SqliteBootcampContentTransactionTest {
                         expectedIds = List.of(1L);
                 }
 
-                assertEquals(100L, registered.getId());
+                assertTrue(registered.getId() > 0);
                 assertTrue(registered.getBootcamp().isContentsLocked());
 
                 assertEquals(
@@ -1115,8 +1121,10 @@ class SqliteBootcampContentTransactionTest {
                 }
 
                 Enrollment restoredEnrollment = new SqliteEnrollmentService(createFactory(), ENROLLMENT_CLOCK)
-                                .findById(100L)
+                                .findById(registered.getId())
                                 .orElseThrow();
+
+                assertEquals(registered.getId(), restoredEnrollment.getId());
 
                 assertTrue(restoredEnrollment.getBootcamp().isContentsLocked());
 

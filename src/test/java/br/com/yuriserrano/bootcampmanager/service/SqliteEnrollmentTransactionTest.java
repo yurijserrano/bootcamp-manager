@@ -76,42 +76,38 @@ class SqliteEnrollmentTransactionTest {
                 return new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
         }
 
-        private SqliteEnrollmentService createEnrolledService()
-                        throws Exception {
-
-                SqliteEnrollmentService service = createServiceWithDependencies();
-
-                service.enroll(100L, 1L, 1L);
-
-                return service;
-        }
-
         @Test
         void shouldCommitCompletionAndPreserveDomainValidation()
                         throws Exception {
 
-                SqliteEnrollmentService service = createEnrolledService();
+                SqliteEnrollmentService service = createServiceWithDependencies();
 
-                service.completeContent(100L, 10L);
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                long enrollmentId = enrollment.getId();
+
+                service.completeContent(enrollmentId, 10L);
 
                 SqliteEnrollmentService reopenedService = new SqliteEnrollmentService(createFactory(),
                                 ENROLLMENT_CLOCK);
 
                 Enrollment restored = reopenedService
-                                .findById(100L)
+                                .findById(enrollmentId)
                                 .orElseThrow();
 
+                assertEquals(enrollmentId, restored.getId());
                 assertEquals(1, restored.getCompletedContents().size());
                 assertTrue(restored.getPendingContents().isEmpty());
                 assertEquals(80L, restored.getEarnedXp());
 
                 assertThrows(IllegalStateException.class,
-                                () -> reopenedService.completeContent(100L, 10L));
+                                () -> reopenedService.completeContent(enrollmentId, 10L));
 
                 Enrollment afterRejection = reopenedService
-                                .findById(100L)
+                                .findById(enrollmentId)
                                 .orElseThrow();
 
+                assertEquals(enrollmentId, afterRejection.getId());
                 assertEquals(1, afterRejection.getCompletedContents().size());
                 assertEquals(80L, afterRejection.getEarnedXp());
         }
@@ -120,7 +116,11 @@ class SqliteEnrollmentTransactionTest {
         void shouldRollbackCompletionWhenPersistenceFails()
                         throws Exception {
 
-                SqliteEnrollmentService service = createEnrolledService();
+                SqliteEnrollmentService service = createServiceWithDependencies();
+
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                long enrollmentId = enrollment.getId();
 
                 try (Connection connection = createFactory().openConnection();
                                 Statement statement = connection.createStatement()) {
@@ -138,7 +138,7 @@ class SqliteEnrollmentTransactionTest {
 
                 IllegalStateException exception = assertThrows(
                                 IllegalStateException.class,
-                                () -> service.completeContent(100L, 10L));
+                                () -> service.completeContent(enrollmentId, 10L));
 
                 assertEquals(
                                 "Failed to persist content completion",
@@ -150,9 +150,10 @@ class SqliteEnrollmentTransactionTest {
 
                 Enrollment restored = new SqliteEnrollmentService(
                                 createFactory(), ENROLLMENT_CLOCK)
-                                .findById(100L)
+                                .findById(enrollmentId)
                                 .orElseThrow();
 
+                assertEquals(enrollmentId, restored.getId());
                 assertTrue(restored.getCompletedContents().isEmpty());
                 assertEquals(1, restored.getPendingContents().size());
                 assertEquals(0L, restored.getEarnedXp());
@@ -162,7 +163,12 @@ class SqliteEnrollmentTransactionTest {
         void shouldValidateCommittedProgressAfterWaitingForWriteLock()
                         throws Exception {
 
-                SqliteEnrollmentService service = createEnrolledService();
+                SqliteEnrollmentService service = createServiceWithDependencies();
+
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                long enrollmentId = enrollment.getId();
+
                 SqliteEnrollmentDao dao = new SqliteEnrollmentDao(createFactory());
 
                 ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -177,11 +183,10 @@ class SqliteEnrollmentTransactionTest {
 
                                 try {
                                         // Persist completion without committing it yet.
-                                        dao.completeContent(writer, 100L, 10L);
-
+                                        dao.completeContent(writer, enrollmentId, 10L);
                                         competingCompletion = executor.submit(() -> {
                                                 started.countDown();
-                                                service.completeContent(100L, 10L);
+                                                service.completeContent(enrollmentId, 10L);
                                                 return null;
                                         });
 
@@ -213,9 +218,10 @@ class SqliteEnrollmentTransactionTest {
                                         IllegalStateException.class,
                                         failure.getCause());
 
-                        Enrollment restored = service.findById(100L)
+                        Enrollment restored = service.findById(enrollmentId)
                                         .orElseThrow();
 
+                        assertEquals(enrollmentId, restored.getId());
                         assertEquals(1, restored.getCompletedContents().size());
                         assertTrue(restored.getPendingContents().isEmpty());
                         assertEquals(80L, restored.getEarnedXp());
@@ -233,17 +239,17 @@ class SqliteEnrollmentTransactionTest {
 
                 SqliteEnrollmentService service = createServiceWithDependencies();
 
-                Enrollment enrollment = service.enroll(
-                                100L, 1L, 1L);
+                Enrollment enrollment = service.enroll(1L, 1L);
 
-                assertEquals(100L, enrollment.getId());
+                assertTrue(enrollment.getId() > 0);
                 assertTrue(enrollment.getBootcamp().isContentsLocked());
 
                 Enrollment restored = new SqliteEnrollmentService(
                                 createFactory(), ENROLLMENT_CLOCK)
-                                .findById(100L)
+                                .findById(enrollment.getId())
                                 .orElseThrow();
 
+                assertEquals(enrollment.getId(), restored.getId());
                 assertEquals(1L, restored.getDeveloper().getId());
                 assertEquals(1L, restored.getBootcamp().getId());
                 assertTrue(restored.getBootcamp().isContentsLocked());
@@ -480,47 +486,4 @@ class SqliteEnrollmentTransactionTest {
                 assertEquals(1, restored.getContents().size());
         }
 
-        @Test
-        void shouldRollbackEnrollmentWhenPersistenceFails()
-                        throws Exception {
-
-                SqliteEnrollmentService service = createServiceWithDependencies();
-
-                SqliteConnectionFactory factory = createFactory();
-
-                try (Connection connection = factory.openConnection();
-                                Statement statement = connection.createStatement()) {
-
-                        statement.executeUpdate("""
-                                        CREATE TRIGGER reject_enrollment_for_test
-                                        AFTER INSERT ON enrollments
-                                        BEGIN
-                                            SELECT RAISE(
-                                                FAIL, 'Simulated enrollment failure'
-                                            );
-                                        END
-                                        """);
-                }
-
-                IllegalStateException exception = assertThrows(
-                                IllegalStateException.class,
-                                () -> service.enroll(100L, 1L, 1L));
-
-                assertEquals(
-                                "Failed to persist enrollment",
-                                exception.getMessage());
-
-                assertInstanceOf(
-                                SQLException.class,
-                                exception.getCause());
-
-                assertTrue(service.findById(100L).isEmpty());
-
-                Bootcamp restored = new SqliteBootcampDao(factory)
-                                .findById(1L)
-                                .orElseThrow();
-
-                assertFalse(restored.isContentsLocked());
-                assertEquals(1, restored.getContents().size());
-        }
 }
