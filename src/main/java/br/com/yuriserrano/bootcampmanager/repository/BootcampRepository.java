@@ -17,27 +17,50 @@ public interface BootcampRepository {
          * Stores a bootcamp with its existing identifier.
          *
          * @param bootcamp the bootcamp to store
+         * @throws NullPointerException     if bootcamp is null
+         * @throws IllegalArgumentException if the ID is already registered
+         *                                  or a content type is unsupported
+         *                                  by the storage implementation
+         * @throws IllegalStateException    if persistence fails
          */
         void insert(Bootcamp bootcamp);
 
         /**
          * Finds a bootcamp by its identifier.
          *
+         * <p>
+         * Object identity is not guaranteed across retrievals.
+         * </p>
+         *
          * @param id the bootcamp identifier
          * @return the bootcamp, or an empty Optional if not found
+         * @throws IllegalStateException if retrieval fails or stored data
+         *                               is incompatible with the domain
          */
         Optional<Bootcamp> findById(long id);
 
         /**
-         * Returns an unmodifiable snapshot of stored bootcamps
+         * Returns an unmodifiable list of stored bootcamps
          * ordered by ascending ID.
          *
+         * <p>
+         * The returned list does not guarantee immutable bootcamp objects
+         * or a single transactional snapshot.
+         * </p>
+         *
          * @return the registered bootcamps ordered by ID
+         * @throws IllegalStateException if retrieval fails or stored data
+         *                               is incompatible with the domain
          */
         List<Bootcamp> findAll();
 
         /**
          * Creates and stores a bootcamp with an automatically assigned ID.
+         *
+         * <p>
+         * The assigned identifier is positive and unique within the repository.
+         * Identifiers are not guaranteed to be consecutive or increasing.
+         * </p>
          *
          * @param name        the bootcamp name
          * @param description the bootcamp description
@@ -45,6 +68,8 @@ public interface BootcampRepository {
          * @param endDate     the end date
          * @return the stored bootcamp with its assigned ID
          * @throws IllegalArgumentException if the bootcamp details are invalid
+         * @throws IllegalStateException    if an identifier cannot be assigned
+         *                                  or persistence fails
          */
         Bootcamp create(
                         String name,

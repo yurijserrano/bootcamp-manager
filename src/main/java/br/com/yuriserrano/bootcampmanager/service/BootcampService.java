@@ -51,6 +51,7 @@ public class BootcampService {
          * @throws IllegalArgumentException if the bootcamp data is invalid,
          *                                  the start date is in the past, or
          *                                  the ID is already registered
+         * @throws IllegalStateException    if persistence fails
          */
         public Bootcamp scheduleBootcamp(
                         long id,
@@ -82,6 +83,8 @@ public class BootcampService {
          * @return the registered bootcamp with its assigned ID
          * @throws IllegalArgumentException if the bootcamp data is invalid
          *                                  or the start date is in the past
+         * @throws IllegalStateException    if an identifier cannot be assigned
+         *                                  or persistence fails
          */
         public Bootcamp scheduleBootcamp(
                         String name,
@@ -106,16 +109,20 @@ public class BootcampService {
          *
          * @param bootcampId the bootcamp identifier
          * @return the bootcamp, or an empty Optional if not found
+         * @throws IllegalStateException if retrieval fails or stored data
+         *                               is incompatible with the domain
          */
         public Optional<Bootcamp> findById(long bootcampId) {
                 return repository.findById(bootcampId);
         }
 
         /**
-         * Returns an unmodifiable snapshot of registered bootcamps
+         * Returns an unmodifiable list of registered bootcamps
          * in ascending ID order.
          *
          * @return the registered bootcamps
+         * @throws IllegalStateException if retrieval fails or stored data
+         *                               is incompatible with the domain
          */
         public List<Bootcamp> getBootcamps() {
                 return repository.findAll();

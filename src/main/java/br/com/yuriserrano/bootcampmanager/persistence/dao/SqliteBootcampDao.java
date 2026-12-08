@@ -238,7 +238,8 @@ public final class SqliteBootcampDao {
      *
      * @param id the bootcamp identifier
      * @return the bootcamp, or an empty Optional if not found
-     * @throws SQLException if the query fails
+     * @throws SQLException if retrieval fails or persisted bootcamp
+     *                      or content data is invalid
      */
     public Optional<Bootcamp> findById(long id)
             throws SQLException {
@@ -252,12 +253,19 @@ public final class SqliteBootcampDao {
      * Finds a bootcamp using the caller's connection.
      * Does not commit, roll back, or close the connection.
      *
+     * <p>
+     * Reconstructs the content catalog in persisted position order.
+     * Validates stored content coordinates and domain invariants
+     * before returning the bootcamp.
+     * </p>
+     *
      * @param connection the caller-managed JDBC connection
      * @param id         the bootcamp identifier
      * @return the bootcamp, or an empty Optional if not found
      * @throws NullPointerException if connection is null
-     * @throws SQLException         if the query fails or contains
-     *                              an unsupported content type
+     * @throws SQLException         if retrieval fails or persisted bootcamp
+     *                              or content data is invalid, including
+     *                              unsupported content types
      */
     public Optional<Bootcamp> findById(
             Connection connection, long id) throws SQLException {
@@ -400,8 +408,14 @@ public final class SqliteBootcampDao {
     /**
      * Returns all persisted bootcamps ordered by ascending ID.
      *
+     * <p>
+     * Each bootcamp is reconstructed using the same connection,
+     * without guaranteeing a single transactional snapshot.
+     * </p>
+     *
      * @return an unmodifiable list of bootcamps ordered by ID
-     * @throws SQLException if a query fails
+     * @throws SQLException if retrieval fails, persisted data is invalid,
+     *                      or a bootcamp disappears during listing
      */
     public List<Bootcamp> findAllById() throws SQLException {
 
