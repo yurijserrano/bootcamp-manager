@@ -32,6 +32,7 @@ import br.com.yuriserrano.bootcampmanager.repository.SqliteBootcampRepository;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
+import br.com.yuriserrano.bootcampmanager.support.UnusedEnrollmentService;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -75,7 +76,8 @@ class BootcampManagerApplicationTest {
                                 output,
                                 lookup,
                                 registration,
-                                bootcampService);
+                                bootcampService,
+                                new UnusedEnrollmentService());
 
                 String result = output.toString();
 

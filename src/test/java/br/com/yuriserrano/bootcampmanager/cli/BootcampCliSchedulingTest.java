@@ -20,6 +20,7 @@ import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
+import br.com.yuriserrano.bootcampmanager.support.UnusedEnrollmentService;
 
 class BootcampCliSchedulingTest {
 
@@ -230,7 +231,8 @@ class BootcampCliSchedulingTest {
                     throw new AssertionError(
                             "Unexpected developer registration");
                 },
-                service);
+                service,
+                new UnusedEnrollmentService());
 
         cli.run();
 

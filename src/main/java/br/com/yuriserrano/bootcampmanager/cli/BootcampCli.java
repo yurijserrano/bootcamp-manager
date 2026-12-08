@@ -18,6 +18,7 @@ import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
+import br.com.yuriserrano.bootcampmanager.service.EnrollmentService;
 
 /**
  * Provides a simple interactive menu for Bootcamp Manager.
@@ -29,6 +30,7 @@ public final class BootcampCli {
     private final DeveloperLookup developerLookup;
     private final DeveloperRegistration developerRegistration;
     private final BootcampService bootcampService;
+    private final EnrollmentService enrollmentService;
 
     /**
      * Creates a CLI with externally supplied dependencies.
@@ -38,6 +40,7 @@ public final class BootcampCli {
      * @param developerLookup       the developer lookup service
      * @param developerRegistration the developer registration service
      * @param bootcampService       the bootcamp service
+     * @param enrollmentService     the enrollment service
      * @throws NullPointerException if an argument is null
      */
     public BootcampCli(
@@ -45,7 +48,8 @@ public final class BootcampCli {
             Writer output,
             DeveloperLookup developerLookup,
             DeveloperRegistration developerRegistration,
-            BootcampService bootcampService) {
+            BootcampService bootcampService,
+            EnrollmentService enrollmentService) {
 
         this.input = new Scanner(
                 Objects.requireNonNull(input, "Input cannot be null"));
@@ -62,6 +66,9 @@ public final class BootcampCli {
 
         this.bootcampService = Objects.requireNonNull(
                 bootcampService, "Bootcamp service cannot be null");
+
+        this.enrollmentService = Objects.requireNonNull(
+                enrollmentService, "Enrollment service cannot be null");
     }
 
     /**

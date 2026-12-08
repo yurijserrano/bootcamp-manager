@@ -20,6 +20,7 @@ import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
+import br.com.yuriserrano.bootcampmanager.support.UnusedEnrollmentService;
 
 class BootcampCliRegistrationTest {
 
@@ -173,6 +174,7 @@ class BootcampCliRegistrationTest {
                 output,
                 lookup,
                 registration,
-                bootcampService);
+                bootcampService,
+                new UnusedEnrollmentService());
     }
 }

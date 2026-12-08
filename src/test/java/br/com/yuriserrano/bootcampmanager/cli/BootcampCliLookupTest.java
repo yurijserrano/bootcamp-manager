@@ -20,6 +20,7 @@ import br.com.yuriserrano.bootcampmanager.repository.InMemoryBootcampRepository;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
+import br.com.yuriserrano.bootcampmanager.support.UnusedEnrollmentService;
 
 import org.junit.jupiter.api.Test;
 
@@ -524,7 +525,8 @@ class BootcampCliLookupTest {
                                 output,
                                 UNUSED_LOOKUP,
                                 UNUSED_REGISTRATION,
-                                service);
+                                service,
+                                new UnusedEnrollmentService());
 
                 cli.run();
 
