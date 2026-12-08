@@ -290,30 +290,119 @@ class SqliteEnrollmentServiceTest {
         }
 
         @Test
-        void shouldRejectEnrollmentWithUnknownDeveloper() throws Exception {
+        void shouldRejectNonPositiveDeveloperIds()
+                        throws Exception {
 
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
 
-                assertThrows(SQLException.class,
-                                () -> service.enroll(100L, 999L, 1L));
+                for (long invalidId : new long[] {
+                                0L, -1L, Long.MIN_VALUE }) {
 
-                assertTrue(service.findById(100L).isEmpty());
+                        IllegalArgumentException exception = assertThrows(
+                                        IllegalArgumentException.class,
+                                        () -> service.enroll(invalidId, 1L));
 
-                Bootcamp bootcamp = new SqliteBootcampDao(factory)
-                                .findById(1L)
-                                .orElseThrow();
+                        assertEquals(
+                                        "Developer ID must be positive",
+                                        exception.getMessage());
+                }
 
-                assertFalse(bootcamp.isContentsLocked());
+                assertNoEnrollmentWasPersisted();
         }
 
         @Test
-        void shouldRejectEnrollmentWithUnknownBootcamp() throws Exception {
-                SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
+        void shouldRejectNonPositiveBootcampIds()
+                        throws Exception {
 
-                assertThrows(SQLException.class,
-                                () -> service.enroll(100L, 1L, 999L));
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
 
-                assertTrue(service.findById(100L).isEmpty());
+                for (long invalidId : new long[] {
+                                0L, -1L, Long.MIN_VALUE }) {
+
+                        IllegalArgumentException exception = assertThrows(
+                                        IllegalArgumentException.class,
+                                        () -> service.enroll(1L, invalidId));
+
+                        assertEquals(
+                                        "Bootcamp ID must be positive",
+                                        exception.getMessage());
+                }
+
+                assertNoEnrollmentWasPersisted();
+        }
+
+        @Test
+        void shouldRejectEnrollmentInEmptyBootcamp()
+                        throws Exception {
+
+                Bootcamp emptyBootcamp = new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 2, 10));
+
+                SqliteBootcampDao bootcampDao = new SqliteBootcampDao(factory);
+
+                bootcampDao.insert(emptyBootcamp);
+
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.enroll(1L, 2L));
+
+                assertEquals(
+                                "Cannot enroll in a bootcamp without content",
+                                exception.getMessage());
+
+                assertNoEnrollmentWasPersisted();
+
+                Bootcamp restored = bootcampDao
+                                .findById(2L)
+                                .orElseThrow();
+
+                assertFalse(restored.isContentsLocked());
+                assertTrue(restored.getContents().isEmpty());
+        }
+
+        @Test
+        void shouldRejectEnrollmentWithUnknownDeveloper()
+                        throws Exception {
+
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.enroll(999L, 1L));
+
+                assertEquals(
+                                "Developer not found: 999",
+                                exception.getMessage());
+
+                assertNoEnrollmentWasPersisted();
+        }
+
+        @Test
+        void shouldRejectEnrollmentWithUnknownBootcamp()
+                        throws Exception {
+
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                IllegalArgumentException exception = assertThrows(
+                                IllegalArgumentException.class,
+                                () -> service.enroll(1L, 999L));
+
+                assertEquals(
+                                "Bootcamp not found: 999",
+                                exception.getMessage());
+
+                assertNoEnrollmentWasPersisted();
         }
 
         @Test

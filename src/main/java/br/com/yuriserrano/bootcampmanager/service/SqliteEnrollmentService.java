@@ -58,9 +58,10 @@ public final class SqliteEnrollmentService {
      * @param developerId the persisted developer identifier
      * @param bootcampId  the persisted bootcamp identifier
      * @return the persisted enrollment
-     * @throws IllegalArgumentException if enrollment data is invalid
-     * @throws SQLException             if a related entity is missing
-     *                                  or persistence fails
+     * @throws IllegalArgumentException if an identifier is invalid,
+     *                                  a related entity does not exist,
+     *                                  or the bootcamp is empty or has ended
+     * @throws SQLException             if persistence fails
      */
     public Enrollment enroll(long id, long developerId,
             long bootcampId) throws SQLException {
@@ -76,9 +77,10 @@ public final class SqliteEnrollmentService {
      * @param developerId the persisted developer identifier
      * @param bootcampId  the persisted bootcamp identifier
      * @return the persisted enrollment with its assigned identifier
-     * @throws IllegalArgumentException if enrollment data is invalid
-     * @throws SQLException             if a related entity is missing
-     *                                  or persistence fails
+     * @throws IllegalArgumentException if an identifier is invalid,
+     *                                  a related entity does not exist,
+     *                                  or the bootcamp is empty or has ended
+     * @throws SQLException             if persistence fails
      */
     public Enrollment enroll(long developerId, long bootcampId)
             throws SQLException {
@@ -94,13 +96,25 @@ public final class SqliteEnrollmentService {
      * @param developerId  the persisted developer identifier
      * @param bootcampId   the persisted bootcamp identifier
      * @return the persisted enrollment
-     * @throws SQLException if a related entity is missing
-     *                      or persistence fails
+     * @throws IllegalArgumentException if an identifier is invalid,
+     *                                  a related entity does not exist,
+     *                                  or the bootcamp is empty or has ended
+     * @throws SQLException             if persistence fails
      */
     private Enrollment enrollInternal(
             OptionalLong enrollmentId,
             long developerId,
             long bootcampId) throws SQLException {
+
+        if (developerId <= 0) {
+            throw new IllegalArgumentException(
+                    "Developer ID must be positive");
+        }
+
+        if (bootcampId <= 0) {
+            throw new IllegalArgumentException(
+                    "Bootcamp ID must be positive");
+        }
 
         Enrollment enrollment;
 
@@ -109,12 +123,12 @@ public final class SqliteEnrollmentService {
             try {
                 Developer developer = developerDao
                         .findById(connection, developerId)
-                        .orElseThrow(() -> new SQLException(
+                        .orElseThrow(() -> new IllegalArgumentException(
                                 "Developer not found: " + developerId));
 
                 Bootcamp bootcamp = bootcampDao
                         .findById(connection, bootcampId)
-                        .orElseThrow(() -> new SQLException(
+                        .orElseThrow(() -> new IllegalArgumentException(
                                 "Bootcamp not found: " + bootcampId));
 
                 LocalDate today = LocalDate.now(clock);
