@@ -923,6 +923,194 @@ class SqliteBootcampContentDaoTest {
         }
 
         @Test
+        void shouldRejectInvalidPersistedBootcampDates()
+                        throws SQLException {
+
+                dao.insert(new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 3, 10)));
+
+                dao.insert(new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 3, 10)));
+
+                executeSql("""
+                                UPDATE bootcamps
+                                SET start_date = '2027-02-30'
+                                WHERE id = 1
+                                """);
+
+                executeSql("""
+                                UPDATE bootcamps
+                                SET end_date = '2027-02-30'
+                                WHERE id = 2
+                                """);
+
+                for (long bootcampId : List.of(1L, 2L)) {
+                        SQLException failure = assertThrows(
+                                        SQLException.class,
+                                        () -> dao.findById(bootcampId));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Invalid persisted bootcamp data"));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Bootcamp ID: " + bootcampId));
+
+                        assertInstanceOf(
+                                        DateTimeParseException.class,
+                                        failure.getCause());
+                }
+
+                assertThrows(
+                                SQLException.class,
+                                dao::findAllById);
+        }
+
+        @Test
+        void shouldRejectInvalidPersistedBootcampText()
+                        throws SQLException {
+
+                dao.insert(createBootcamp(1L));
+                dao.insert(createBootcamp(2L));
+
+                executeSql("""
+                                UPDATE bootcamps
+                                SET name = char(9)
+                                WHERE id = 1
+                                """);
+
+                executeSql("""
+                                UPDATE bootcamps
+                                SET description = char(9)
+                                WHERE id = 2
+                                """);
+
+                for (long bootcampId : List.of(1L, 2L)) {
+                        SQLException failure = assertThrows(
+                                        SQLException.class,
+                                        () -> dao.findById(bootcampId));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Invalid persisted bootcamp data"));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Bootcamp ID: " + bootcampId));
+
+                        IllegalArgumentException cause = assertInstanceOf(
+                                        IllegalArgumentException.class,
+                                        failure.getCause());
+
+                        String expectedMessage = bootcampId == 1L
+                                        ? "Bootcamp name cannot be blank"
+                                        : "Bootcamp description cannot be blank";
+
+                        assertEquals(
+                                        expectedMessage,
+                                        cause.getMessage());
+                }
+
+                assertThrows(
+                                SQLException.class,
+                                dao::findAllById);
+        }
+
+        @Test
+        void shouldRejectContentAdditionWhenPersistedBootcampIsInvalid()
+                        throws SQLException {
+
+                Bootcamp bootcamp = new Bootcamp(
+                                1L,
+                                "Java Developer",
+                                "Java Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 3, 10));
+
+                bootcamp.addContent(new Course(
+                                1L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                dao.insert(bootcamp);
+
+                executeSql("""
+                                UPDATE bootcamps
+                                SET start_date = '2027-02-30'
+                                WHERE id = 1
+                                """);
+
+                SQLException courseFailure = assertThrows(
+                                SQLException.class,
+                                () -> dao.addCourse(
+                                                1L,
+                                                "Java OOP",
+                                                "Object-oriented programming",
+                                                12));
+
+                SQLException mentorshipFailure = assertThrows(
+                                SQLException.class,
+                                () -> dao.addMentorship(
+                                                1L,
+                                                "Career Guidance",
+                                                "Career mentoring",
+                                                LocalDate.of(2027, 3, 10)));
+
+                for (SQLException failure : List.of(
+                                courseFailure, mentorshipFailure)) {
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Invalid persisted bootcamp data"));
+
+                        assertTrue(failure.getMessage().contains(
+                                        "Bootcamp ID: 1"));
+
+                        assertInstanceOf(
+                                        DateTimeParseException.class,
+                                        failure.getCause());
+                }
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT id, position, kind,
+                                                       title, description,
+                                                       duration_hours,
+                                                       mentorship_date
+                                                FROM contents
+                                                WHERE bootcamp_id = 1
+                                                ORDER BY position
+                                                """)) {
+
+                        assertTrue(results.next());
+
+                        assertEquals(1L, results.getLong("id"));
+                        assertEquals(0L, results.getLong("position"));
+                        assertEquals("COURSE", results.getString("kind"));
+                        assertEquals("Java Basics", results.getString("title"));
+
+                        assertEquals(
+                                        "Introduction to Java",
+                                        results.getString("description"));
+
+                        assertEquals(
+                                        8,
+                                        results.getInt("duration_hours"));
+
+                        results.getString("mentorship_date");
+                        assertTrue(results.wasNull());
+
+                        assertFalse(results.next());
+                }
+        }
+
+        @Test
         void shouldRejectPersistedMentorshipOutsideBootcampPeriod()
                         throws SQLException {
 

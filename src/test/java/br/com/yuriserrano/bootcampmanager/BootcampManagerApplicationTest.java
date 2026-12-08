@@ -1620,6 +1620,221 @@ class BootcampManagerApplicationTest {
         }
 
         @Test
+        void shouldHandleInvalidPersistedBootcampDataThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "invalid-bootcamp-data-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                LocalDate startDate = LocalDate.of(2027, 1, 10);
+                LocalDate endDate = LocalDate.of(2027, 3, 10);
+
+                for (long bootcampId : List.of(1L, 2L)) {
+                        Bootcamp bootcamp = new Bootcamp(
+                                        bootcampId,
+                                        "Java Developer",
+                                        "Java Training",
+                                        startDate,
+                                        endDate);
+
+                        bootcamp.addContent(new Course(
+                                        1L,
+                                        "Java Basics",
+                                        "Introduction to Java",
+                                        8));
+
+                        repository.insert(bootcamp);
+                }
+
+                repository.insert(new Bootcamp(
+                                3L,
+                                "Spring Developer",
+                                "Spring Training",
+                                startDate,
+                                endDate));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        assertEquals(
+                                        1,
+                                        statement.executeUpdate("""
+                                                        UPDATE bootcamps
+                                                        SET start_date = '2027-02-30'
+                                                        WHERE id = 1
+                                                        """));
+
+                        assertEquals(
+                                        1,
+                                        statement.executeUpdate("""
+                                                        UPDATE bootcamps
+                                                        SET name = char(9)
+                                                        WHERE id = 2
+                                                        """));
+                }
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("""
+                                                5
+                                                6
+                                                1
+                                                7
+                                                1
+                                                8
+                                                1
+                                                6
+                                                2
+                                                7
+                                                2
+                                                8
+                                                2
+                                                6
+                                                3
+                                                0
+                                                """),
+                                output,
+                                errors);
+
+                String result = output.toString();
+
+                assertEquals(0, exitCode);
+                assertTrue(errors.toString().isEmpty());
+
+                assertTrue(result.contains(
+                                "Unable to retrieve bootcamps."));
+
+                for (String message : List.of(
+                                "Unable to retrieve bootcamp.",
+                                "Unable to add course to bootcamp.",
+                                "Unable to add mentorship to bootcamp.")) {
+
+                        assertEquals(
+                                        2L,
+                                        result.lines()
+                                                        .filter(line -> line.contains(message))
+                                                        .count());
+                }
+
+                assertFalse(result.contains("Invalid persisted bootcamp data"));
+                assertFalse(result.contains("Bootcamp name cannot be blank"));
+                assertFalse(result.contains("DateTimeParseException"));
+                assertFalse(result.contains("IllegalArgumentException"));
+                assertFalse(result.contains("2027-02-30"));
+
+                assertFalse(result.contains("Invalid bootcamp ID or course data."));
+                assertFalse(result.contains("Invalid bootcamp ID or mentorship data."));
+
+                assertFalse(result.contains("Course title:"));
+                assertFalse(result.contains("Course description:"));
+                assertFalse(result.contains("Duration in hours:"));
+
+                assertFalse(result.contains("Mentorship title:"));
+                assertFalse(result.contains("Mentorship description:"));
+                assertFalse(result.contains("Mentorship date (yyyy-MM-dd):"));
+
+                assertFalse(result.contains("Course added successfully."));
+                assertFalse(result.contains("Mentorship added successfully."));
+                assertFalse(result.contains("Java Basics"));
+                assertFalse(result.contains("Invalid option."));
+
+                assertTrue(result.contains("Bootcamp found."));
+                assertTrue(result.contains("Spring Developer"));
+                assertTrue(result.contains("No contents found."));
+                assertTrue(result.contains("Goodbye!"));
+
+                assertEquals(
+                                1L,
+                                result.lines()
+                                                .filter(line -> line.contains(
+                                                                "=== Content Catalog ==="))
+                                                .count());
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT b.id AS bootcamp_id,
+                                                       b.name,
+                                                       b.start_date,
+                                                       b.end_date,
+                                                       b.contents_locked,
+                                                       c.id AS content_id,
+                                                       c.position,
+                                                       c.kind,
+                                                       c.title,
+                                                       c.description,
+                                                       c.duration_hours,
+                                                       c.mentorship_date
+                                                FROM bootcamps b
+                                                JOIN contents c
+                                                    ON c.bootcamp_id = b.id
+                                                WHERE b.id IN (1, 2)
+                                                ORDER BY b.id, c.position
+                                                """)) {
+
+                        for (long bootcampId : List.of(1L, 2L)) {
+                                assertTrue(results.next());
+
+                                assertEquals(
+                                                bootcampId,
+                                                results.getLong("bootcamp_id"));
+
+                                assertEquals(
+                                                bootcampId == 1L
+                                                                ? "Java Developer"
+                                                                : "\t",
+                                                results.getString("name"));
+
+                                assertEquals(
+                                                bootcampId == 1L
+                                                                ? "2027-02-30"
+                                                                : startDate.toString(),
+                                                results.getString("start_date"));
+
+                                assertEquals(
+                                                endDate.toString(),
+                                                results.getString("end_date"));
+
+                                assertEquals(0, results.getInt("contents_locked"));
+                                assertEquals(1L, results.getLong("content_id"));
+                                assertEquals(0L, results.getLong("position"));
+                                assertEquals("COURSE", results.getString("kind"));
+                                assertEquals("Java Basics", results.getString("title"));
+
+                                assertEquals(
+                                                "Introduction to Java",
+                                                results.getString("description"));
+
+                                assertEquals(
+                                                8,
+                                                results.getInt("duration_hours"));
+
+                                results.getString("mentorship_date");
+                                assertTrue(results.wasNull());
+                        }
+
+                        assertFalse(results.next());
+                }
+
+                Bootcamp restored = repository.findById(3L)
+                                .orElseThrow();
+
+                assertEquals("Spring Developer", restored.getName());
+                assertTrue(restored.getContents().isEmpty());
+                assertFalse(restored.isContentsLocked());
+                assertEquals(0L, restored.getTotalAvailableXp());
+        }
+
+        @Test
         void shouldHandlePersistedMentorshipOutsideBootcampPeriodThroughCli()
                         throws Exception {
 

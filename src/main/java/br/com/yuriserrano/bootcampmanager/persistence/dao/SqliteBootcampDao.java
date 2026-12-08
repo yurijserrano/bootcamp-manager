@@ -295,12 +295,21 @@ public final class SqliteBootcampDao {
                     return Optional.empty();
                 }
 
-                Bootcamp bootcamp = new Bootcamp(
-                        results.getLong("bootcamp_id"),
-                        results.getString("bootcamp_name"),
-                        results.getString("bootcamp_description"),
-                        LocalDate.parse(results.getString("start_date")),
-                        LocalDate.parse(results.getString("end_date")));
+                Bootcamp bootcamp;
+
+                try {
+                    bootcamp = new Bootcamp(
+                            results.getLong("bootcamp_id"),
+                            results.getString("bootcamp_name"),
+                            results.getString("bootcamp_description"),
+                            LocalDate.parse(results.getString("start_date")),
+                            LocalDate.parse(results.getString("end_date")));
+
+                } catch (DateTimeParseException | IllegalArgumentException exception) {
+                    throw new SQLException(
+                            "Invalid persisted bootcamp data. Bootcamp ID: " + id,
+                            exception);
+                }
 
                 boolean locked = results.getInt("contents_locked") == 1;
 
