@@ -245,7 +245,16 @@ public final class SqliteEnrollmentDao {
                 .orElseThrow(() -> new SQLException(
                         "Bootcamp not found: " + bootcampId));
 
-        Enrollment enrollment = new Enrollment(id, developer, bootcamp);
+        Enrollment enrollment;
+
+        try {
+            enrollment = new Enrollment(id, developer, bootcamp);
+
+        } catch (IllegalArgumentException exception) {
+            throw new SQLException(
+                    "Cannot restore enrollment " + id,
+                    exception);
+        }
 
         for (long contentId : completedContentIds) {
             try {

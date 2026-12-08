@@ -2,6 +2,7 @@ package br.com.yuriserrano.bootcampmanager.service;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -288,13 +289,21 @@ class SqliteEnrollmentServiceTest {
                                         """);
                 }
 
-                SQLiteException exception = assertThrows(
-                                SQLiteException.class,
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
                                 () -> service.enroll(2L, 1L));
 
                 assertEquals(
+                                "Failed to persist enrollment",
+                                exception.getMessage());
+
+                SQLiteException cause = assertInstanceOf(
+                                SQLiteException.class,
+                                exception.getCause());
+
+                assertEquals(
                                 SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE,
-                                exception.getResultCode());
+                                cause.getResultCode());
 
                 Enrollment restored = service
                                 .findById(original.getId())
@@ -346,6 +355,134 @@ class SqliteEnrollmentServiceTest {
                 SqliteEnrollmentService service = new SqliteEnrollmentService(factory, ENROLLMENT_CLOCK);
 
                 assertTrue(service.findById(999L).isEmpty());
+        }
+
+        @Test
+        void shouldTranslateEnrollmentLookupPersistenceFailure()
+                        throws Exception {
+
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                Enrollment original = service.enroll(1L, 1L);
+
+                try (var connection = factory.openConnection();
+                                var statement = connection.createStatement()) {
+
+                        statement.executeUpdate("""
+                                        ALTER TABLE enrollments
+                                        RENAME TO enrollments_unavailable
+                                        """);
+                }
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> service.findById(original.getId()));
+
+                assertEquals(
+                                "Failed to retrieve enrollment",
+                                exception.getMessage());
+
+                assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
+        }
+
+        private long createEnrollmentWithEmptyPersistedBootcamp()
+                        throws SQLException {
+
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                Enrollment enrollment = service.enroll(1L, 1L);
+
+                Bootcamp emptyBootcamp = new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 2, 10));
+
+                new SqliteBootcampDao(factory).insert(emptyBootcamp);
+
+                String sql = """
+                                UPDATE enrollments
+                                SET bootcamp_id = ?
+                                WHERE id = ?
+                                """;
+
+                try (var connection = factory.openConnection();
+                                var statement = connection.prepareStatement(sql)) {
+
+                        statement.setLong(1, emptyBootcamp.getId());
+                        statement.setLong(2, enrollment.getId());
+
+                        assertEquals(1, statement.executeUpdate());
+                }
+
+                return enrollment.getId();
+        }
+
+        @Test
+        void shouldRejectInvalidPersistedEnrollmentDuringLookup()
+                        throws Exception {
+
+                long enrollmentId = createEnrollmentWithEmptyPersistedBootcamp();
+
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> service.findById(enrollmentId));
+
+                assertEquals(
+                                "Failed to retrieve enrollment",
+                                exception.getMessage());
+
+                SQLException persistenceCause = assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
+
+                assertInstanceOf(
+                                IllegalArgumentException.class,
+                                persistenceCause.getCause());
+        }
+
+        @Test
+        void shouldRejectInvalidPersistedEnrollmentDuringCompletion()
+                        throws Exception {
+
+                long enrollmentId = createEnrollmentWithEmptyPersistedBootcamp();
+
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                () -> service.completeContent(
+                                                enrollmentId, 10L));
+
+                assertEquals(
+                                "Failed to persist content completion",
+                                exception.getMessage());
+
+                SQLException persistenceCause = assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
+
+                assertInstanceOf(
+                                IllegalArgumentException.class,
+                                persistenceCause.getCause());
+
+                try (var connection = factory.openConnection();
+                                var statement = connection.createStatement();
+                                var results = statement.executeQuery(
+                                                "SELECT COUNT(*) FROM completed_contents")) {
+
+                        assertTrue(results.next());
+                        assertEquals(0L, results.getLong(1));
+                }
         }
 
         @Test

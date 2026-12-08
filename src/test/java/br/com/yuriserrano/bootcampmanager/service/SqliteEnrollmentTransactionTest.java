@@ -136,8 +136,17 @@ class SqliteEnrollmentTransactionTest {
                                         """);
                 }
 
-                assertThrows(SQLException.class,
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
                                 () -> service.completeContent(100L, 10L));
+
+                assertEquals(
+                                "Failed to persist content completion",
+                                exception.getMessage());
+
+                assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
 
                 Enrollment restored = new SqliteEnrollmentService(
                                 createFactory(), ENROLLMENT_CLOCK)
@@ -442,8 +451,17 @@ class SqliteEnrollmentTransactionTest {
                                         """);
                 }
 
-                assertThrows(SQLException.class,
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
                                 () -> service.enroll(1L, 1L));
+
+                assertEquals(
+                                "Failed to persist enrollment",
+                                exception.getMessage());
+
+                assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
 
                 try (Connection connection = factory.openConnection();
                                 Statement statement = connection.createStatement();
@@ -484,8 +502,17 @@ class SqliteEnrollmentTransactionTest {
                                         """);
                 }
 
-                assertThrows(SQLException.class,
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
                                 () -> service.enroll(100L, 1L, 1L));
+
+                assertEquals(
+                                "Failed to persist enrollment",
+                                exception.getMessage());
+
+                assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
 
                 assertTrue(service.findById(100L).isEmpty());
 

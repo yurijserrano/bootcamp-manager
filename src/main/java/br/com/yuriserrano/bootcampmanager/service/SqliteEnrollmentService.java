@@ -63,10 +63,10 @@ public final class SqliteEnrollmentService {
      *                                  the bootcamp is empty or has ended,
      *                                  or the developer is already enrolled
      *                                  in the bootcamp
-     * @throws SQLException             if persistence fails
+     * @throws IllegalStateException    if persistence fails
      */
     public Enrollment enroll(long id, long developerId,
-            long bootcampId) throws SQLException {
+            long bootcampId) {
 
         return enrollInternal(
                 OptionalLong.of(id), developerId, bootcampId);
@@ -84,10 +84,9 @@ public final class SqliteEnrollmentService {
      *                                  the bootcamp is empty or has ended,
      *                                  or the developer is already enrolled
      *                                  in the bootcamp
-     * @throws SQLException             if persistence fails
+     * @throws IllegalStateException    if persistence fails
      */
-    public Enrollment enroll(long developerId, long bootcampId)
-            throws SQLException {
+    public Enrollment enroll(long developerId, long bootcampId) {
 
         return enrollInternal(
                 OptionalLong.empty(), developerId, bootcampId);
@@ -105,12 +104,12 @@ public final class SqliteEnrollmentService {
      *                                  the bootcamp is empty or has ended,
      *                                  or the developer is already enrolled
      *                                  in the bootcamp
-     * @throws SQLException             if persistence fails
+     * @throws IllegalStateException    if persistence fails
      */
     private Enrollment enrollInternal(
             OptionalLong enrollmentId,
             long developerId,
-            long bootcampId) throws SQLException {
+            long bootcampId) {
 
         if (developerId <= 0) {
             throw new IllegalArgumentException(
@@ -175,6 +174,10 @@ public final class SqliteEnrollmentService {
 
                 throw exception;
             }
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Failed to persist enrollment", exception);
         }
 
         enrollment.getBootcamp().lockContents();
@@ -187,10 +190,16 @@ public final class SqliteEnrollmentService {
      *
      * @param id the enrollment identifier
      * @return the enrollment, or an empty Optional if not found
-     * @throws SQLException if persistence fails
+     * @throws IllegalStateException if persistence fails
      */
-    public Optional<Enrollment> findById(long id) throws SQLException {
-        return enrollmentDao.findById(id);
+    public Optional<Enrollment> findById(long id) {
+        try {
+            return enrollmentDao.findById(id);
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Failed to retrieve enrollment", exception);
+        }
     }
 
     /**
@@ -202,9 +211,9 @@ public final class SqliteEnrollmentService {
      * @throws IllegalArgumentException if the enrollment or
      *                                  content is invalid
      * @throws IllegalStateException    if the content is already completed
-     * @throws SQLException             if persistence fails
+     *                                  or persistence fails
      */
-    public void completeContent(long enrollmentId, long contentId) throws SQLException {
+    public void completeContent(long enrollmentId, long contentId) {
         try (Connection connection = connectionFactory.openImmediateTransaction()) {
 
             try {
@@ -229,6 +238,10 @@ public final class SqliteEnrollmentService {
 
                 throw exception;
             }
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Failed to persist content completion", exception);
         }
     }
 
