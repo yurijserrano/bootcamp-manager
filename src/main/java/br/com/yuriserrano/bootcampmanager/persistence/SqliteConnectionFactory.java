@@ -35,6 +35,7 @@ public final class SqliteConnectionFactory {
 
         this.dataSource = new SQLiteDataSource(config);
         this.dataSource.setUrl(jdbcUrl);
+        this.dataSource.setTransactionMode("DEFERRED");
 
         SQLiteConfig immediateConfig = new SQLiteConfig();
         immediateConfig.enforceForeignKeys(true);
@@ -56,6 +57,20 @@ public final class SqliteConnectionFactory {
     }
 
     /**
+     * Opens a connection with an active DEFERRED transaction
+     * intended for consistent read operations.
+     *
+     * The connection is not restricted to read-only operations.
+     * The caller must commit or roll back and close the connection.
+     *
+     * @return a connection with an active deferred transaction
+     * @throws SQLException if the transaction cannot be started
+     */
+    public Connection openReadTransaction() throws SQLException {
+        return openTransaction(dataSource);
+    }
+
+    /**
      * Opens a connection with an active IMMEDIATE transaction.
      * The caller must commit or roll back and close the connection.
      *
@@ -63,7 +78,20 @@ public final class SqliteConnectionFactory {
      * @throws SQLException if the transaction cannot be started
      */
     public Connection openImmediateTransaction() throws SQLException {
-        Connection connection = immediateDataSource.getConnection();
+        return openTransaction(immediateDataSource);
+    }
+
+    /**
+     * Opens a transaction using the supplied configured data source.
+     *
+     * @param source the configured SQLite data source
+     * @return a connection with an active transaction
+     * @throws SQLException if the transaction cannot be started
+     */
+    private Connection openTransaction(SQLiteDataSource source)
+            throws SQLException {
+
+        Connection connection = source.getConnection();
 
         try {
             connection.setAutoCommit(false);

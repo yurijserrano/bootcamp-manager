@@ -621,6 +621,80 @@ class SqliteEnrollmentDaoTest {
         }
 
         @Test
+        void shouldPreserveReadSnapshotAcrossConcurrentCommit()
+                        throws Exception {
+
+                SqliteEnrollmentDao dao = createPersistedEnrollmentDao();
+
+                SqliteConnectionFactory factory = createFactory();
+
+                // Enable WAL only for this isolated test database.
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery(
+                                                "PRAGMA journal_mode = WAL")) {
+
+                        assertTrue(results.next());
+                        assertEquals("wal", results.getString(1));
+                }
+
+                try (Connection reader = factory.openReadTransaction()) {
+
+                        try {
+                                assertFalse(reader.getAutoCommit());
+
+                                Enrollment initial = dao.findById(reader, 100L)
+                                                .orElseThrow();
+
+                                assertTrue(initial.getCompletedContents().isEmpty());
+                                assertEquals(1, initial.getPendingContents().size());
+                                assertEquals(0L, initial.getEarnedXp());
+
+                                // Commit progress using a separate connection.
+                                dao.completeContent(100L, 10L);
+
+                                // The existing transaction retains its snapshot.
+                                Enrollment sameSnapshot = dao.findById(reader, 100L)
+                                                .orElseThrow();
+
+                                assertEquals(100L, sameSnapshot.getId());
+                                assertTrue(sameSnapshot.getCompletedContents().isEmpty());
+                                assertEquals(1, sameSnapshot.getPendingContents().size());
+                                assertEquals(0L, sameSnapshot.getEarnedXp());
+
+                                // A new read transaction observes committed progress.
+                                Enrollment freshSnapshot = dao.findById(100L)
+                                                .orElseThrow();
+
+                                assertEquals(100L, freshSnapshot.getId());
+                                assertEquals(1, freshSnapshot.getCompletedContents().size());
+
+                                assertEquals(
+                                                10L,
+                                                freshSnapshot.getCompletedContents()
+                                                                .getFirst()
+                                                                .getId());
+
+                                assertTrue(freshSnapshot.getPendingContents().isEmpty());
+                                assertEquals(80L, freshSnapshot.getEarnedXp());
+
+                                assertFalse(reader.isClosed());
+                                assertFalse(reader.getAutoCommit());
+
+                        } finally {
+                                reader.rollback();
+                        }
+                }
+
+                Enrollment restored = dao.findById(100L)
+                                .orElseThrow();
+
+                assertEquals(1, restored.getCompletedContents().size());
+                assertTrue(restored.getPendingContents().isEmpty());
+                assertEquals(80L, restored.getEarnedXp());
+        }
+
+        @Test
         void shouldRollbackEnrollmentInsertWithoutLockingInMemoryCatalog()
                         throws Exception {
 

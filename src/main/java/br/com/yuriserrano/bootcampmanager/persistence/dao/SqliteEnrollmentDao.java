@@ -161,7 +161,10 @@ public final class SqliteEnrollmentDao {
     }
 
     /**
-     * Finds an enrollment using a new connection.
+     * Finds an enrollment within a single read transaction.
+     *
+     * All queries required to reconstruct the enrollment
+     * observe the same transactional snapshot.
      *
      * @param id the enrollment identifier
      * @return the enrollment, or an empty Optional if not found
@@ -171,8 +174,24 @@ public final class SqliteEnrollmentDao {
     public Optional<Enrollment> findById(long id)
             throws SQLException {
 
-        try (Connection connection = connectionFactory.openConnection()) {
-            return findById(connection, id);
+        try (Connection connection = connectionFactory.openReadTransaction()) {
+
+            try {
+                Optional<Enrollment> enrollment = findById(connection, id);
+
+                connection.commit();
+
+                return enrollment;
+
+            } catch (SQLException | RuntimeException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+
+                throw exception;
+            }
         }
     }
 
