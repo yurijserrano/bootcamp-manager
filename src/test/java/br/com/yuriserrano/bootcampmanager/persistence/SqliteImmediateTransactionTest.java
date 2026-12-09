@@ -44,11 +44,16 @@ class SqliteImmediateTransactionTest {
 
                     statement.execute("PRAGMA busy_timeout = 0");
 
-                    assertThrows(SQLException.class,
+                    SQLException failure = assertThrows(
+                            SQLException.class,
                             () -> statement.executeUpdate("""
                                     INSERT INTO developers (id, name, email)
                                     VALUES (1, 'Ruth', 'ruth@example.com')
                                     """));
+
+                    int primaryErrorCode = failure.getErrorCode() & 0xFF;
+
+                    assertEquals(5, primaryErrorCode, "Expected SQLITE_BUSY");
                 }
 
             } finally {

@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -214,9 +215,11 @@ class SqliteEnrollmentTransactionTest {
                                         () -> competingCompletion.get(
                                                         5, TimeUnit.SECONDS));
 
-                        assertInstanceOf(
+                        IllegalStateException cause = assertInstanceOf(
                                         IllegalStateException.class,
                                         failure.getCause());
+
+                        assertNull(cause.getCause());
 
                         Enrollment restored = service.findById(enrollmentId)
                                         .orElseThrow();
@@ -448,7 +451,9 @@ class SqliteEnrollmentTransactionTest {
 
                         statement.executeUpdate("""
                                         CREATE TRIGGER reject_generated_enrollment_for_test
-                                        AFTER INSERT ON enrollments
+                                        AFTER UPDATE OF contents_locked ON bootcamps
+                                        WHEN OLD.contents_locked = 0
+                                            AND NEW.contents_locked = 1
                                         BEGIN
                                             SELECT RAISE(
                                                 FAIL, 'Simulated generated enrollment failure'
@@ -465,9 +470,12 @@ class SqliteEnrollmentTransactionTest {
                                 "Failed to persist enrollment",
                                 exception.getMessage());
 
-                assertInstanceOf(
+                SQLException cause = assertInstanceOf(
                                 SQLException.class,
                                 exception.getCause());
+
+                assertTrue(cause.getMessage().contains(
+                                "Simulated generated enrollment failure"));
 
                 try (Connection connection = factory.openConnection();
                                 Statement statement = connection.createStatement();
