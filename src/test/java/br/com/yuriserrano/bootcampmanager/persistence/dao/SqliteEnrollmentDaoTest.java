@@ -12,6 +12,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.time.LocalDate;
+import java.util.List;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -618,6 +619,293 @@ class SqliteEnrollmentDaoTest {
                 assertTrue(afterRollback.getCompletedContents().isEmpty());
                 assertEquals(1, afterRollback.getPendingContents().size());
                 assertEquals(0L, afterRollback.getEarnedXp());
+        }
+
+        @Test
+        void shouldReturnEmptyUnmodifiableEnrollmentList()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+
+                new SqliteSchemaMigrator(factory).migrate();
+
+                SqliteEnrollmentDao dao = new SqliteEnrollmentDao(factory);
+
+                List<Enrollment> enrollments = dao.findAllById();
+
+                assertTrue(enrollments.isEmpty());
+
+                Enrollment enrollment = new Enrollment(
+                                100L,
+                                createDeveloper(),
+                                createBootcamp());
+
+                assertThrows(
+                                UnsupportedOperationException.class,
+                                () -> enrollments.add(enrollment));
+        }
+
+        @Test
+        void shouldListEnrollmentsByAscendingIdWithIndependentProgress()
+                        throws Exception {
+
+                SqliteConnectionFactory factory = createFactory();
+
+                new SqliteSchemaMigrator(factory).migrate();
+
+                Developer firstDeveloper = createDeveloper();
+
+                Developer secondDeveloper = new Developer(
+                                2L, "Yuri", "yuri@example.com");
+
+                Bootcamp firstBootcamp = createBootcamp();
+
+                firstBootcamp.addContent(new Course(
+                                20L, "Advanced Java", "Advanced Topics", 10));
+
+                Bootcamp secondBootcamp = new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 2, 10));
+
+                secondBootcamp.addContent(new Course(
+                                10L, "Spring Basics", "Introduction", 12));
+
+                persistDependencies(
+                                factory, firstDeveloper, firstBootcamp);
+
+                persistDependencies(
+                                factory, secondDeveloper, secondBootcamp);
+
+                SqliteEnrollmentDao dao = new SqliteEnrollmentDao(factory);
+
+                long largeId = (long) Integer.MAX_VALUE + 1L;
+
+                // Insert enrollments in a different order from their IDs.
+                dao.insert(new Enrollment(
+                                300L, firstDeveloper, firstBootcamp));
+
+                dao.insert(new Enrollment(
+                                100L, secondDeveloper, firstBootcamp));
+
+                dao.insert(new Enrollment(
+                                largeId, firstDeveloper, secondBootcamp));
+
+                dao.completeContent(300L, 10L);
+                dao.completeContent(largeId, 10L);
+
+                List<Enrollment> enrollments = new SqliteEnrollmentDao(createFactory())
+                                .findAllById();
+
+                assertEquals(
+                                List.of(100L, 300L, largeId),
+                                enrollments.stream()
+                                                .map(Enrollment::getId)
+                                                .toList());
+
+                Enrollment withoutProgress = enrollments.get(0);
+                Enrollment partialProgress = enrollments.get(1);
+                Enrollment fullProgress = enrollments.get(2);
+
+                assertEquals(2L, withoutProgress.getDeveloper().getId());
+                assertEquals("Yuri", withoutProgress.getDeveloper().getName());
+                assertEquals(1L, withoutProgress.getBootcamp().getId());
+
+                assertTrue(withoutProgress.getCompletedContents().isEmpty());
+                assertEquals(2, withoutProgress.getPendingContents().size());
+                assertEquals(0L, withoutProgress.getEarnedXp());
+
+                assertEquals(1L, partialProgress.getDeveloper().getId());
+                assertEquals("Ruth", partialProgress.getDeveloper().getName());
+                assertEquals(1L, partialProgress.getBootcamp().getId());
+
+                assertEquals(1, partialProgress.getCompletedContents().size());
+
+                assertEquals(
+                                10L,
+                                partialProgress.getCompletedContents()
+                                                .getFirst()
+                                                .getId());
+
+                assertEquals(1, partialProgress.getPendingContents().size());
+
+                assertEquals(
+                                20L,
+                                partialProgress.getPendingContents()
+                                                .getFirst()
+                                                .getId());
+
+                assertEquals(80L, partialProgress.getEarnedXp());
+
+                assertEquals(1L, fullProgress.getDeveloper().getId());
+                assertEquals(2L, fullProgress.getBootcamp().getId());
+
+                assertEquals(
+                                "Spring Developer",
+                                fullProgress.getBootcamp().getName());
+
+                assertEquals(1, fullProgress.getCompletedContents().size());
+                assertTrue(fullProgress.getPendingContents().isEmpty());
+                assertEquals(120L, fullProgress.getEarnedXp());
+
+                assertTrue(enrollments.stream()
+                                .allMatch(enrollment -> enrollment.getBootcamp()
+                                                .isContentsLocked()));
+
+                assertThrows(
+                                UnsupportedOperationException.class,
+                                () -> enrollments.remove(0));
+
+                assertThrows(
+                                UnsupportedOperationException.class,
+                                () -> enrollments.add(partialProgress));
+
+                assertThrows(
+                                UnsupportedOperationException.class,
+                                () -> enrollments.set(0, partialProgress));
+
+                assertThrows(
+                                UnsupportedOperationException.class,
+                                enrollments::clear);
+        }
+
+        @Test
+        void shouldPreservePreviousEnrollmentSnapshots()
+                        throws Exception {
+
+                SqliteEnrollmentDao dao = createPersistedEnrollmentDao();
+
+                List<Enrollment> initialSnapshot = dao.findAllById();
+
+                assertEquals(1, initialSnapshot.size());
+                assertEquals(100L, initialSnapshot.getFirst().getId());
+                assertEquals(0L, initialSnapshot.getFirst().getEarnedXp());
+
+                SqliteConnectionFactory factory = createFactory();
+
+                Developer secondDeveloper = new Developer(
+                                2L, "Beatriz", "beatriz@example.com");
+
+                new SqliteDeveloperDao(factory).insert(secondDeveloper);
+
+                Bootcamp bootcamp = new SqliteBootcampDao(factory)
+                                .findById(1L)
+                                .orElseThrow();
+
+                dao.insert(new Enrollment(
+                                50L, secondDeveloper, bootcamp));
+
+                dao.completeContent(100L, 10L);
+
+                List<Enrollment> updatedSnapshot = dao.findAllById();
+
+                assertEquals(
+                                List.of(50L, 100L),
+                                updatedSnapshot.stream()
+                                                .map(Enrollment::getId)
+                                                .toList());
+
+                // The previously returned snapshot remains unchanged.
+                assertEquals(1, initialSnapshot.size());
+                assertEquals(100L, initialSnapshot.getFirst().getId());
+
+                assertTrue(initialSnapshot.getFirst()
+                                .getCompletedContents().isEmpty());
+
+                assertEquals(1, initialSnapshot.getFirst()
+                                .getPendingContents().size());
+
+                assertEquals(0L, initialSnapshot.getFirst().getEarnedXp());
+
+                Enrollment newEnrollment = updatedSnapshot.get(0);
+                Enrollment updatedEnrollment = updatedSnapshot.get(1);
+
+                assertEquals(2L, newEnrollment.getDeveloper().getId());
+                assertEquals(0L, newEnrollment.getEarnedXp());
+
+                assertEquals(1L, updatedEnrollment.getDeveloper().getId());
+                assertEquals(1, updatedEnrollment.getCompletedContents().size());
+                assertTrue(updatedEnrollment.getPendingContents().isEmpty());
+                assertEquals(80L, updatedEnrollment.getEarnedXp());
+        }
+
+        @Test
+        void shouldRejectListingWhenPersistedEnrollmentCannotBeRestored()
+                        throws Exception {
+
+                SqliteEnrollmentDao dao = createPersistedEnrollmentDao();
+
+                SqliteConnectionFactory factory = createFactory();
+
+                Developer secondDeveloper = new Developer(
+                                2L, "Beatriz", "beatriz@example.com");
+
+                new SqliteDeveloperDao(factory).insert(secondDeveloper);
+
+                SqliteBootcampDao bootcampDao = new SqliteBootcampDao(factory);
+
+                Bootcamp bootcamp = bootcampDao.findById(1L)
+                                .orElseThrow();
+
+                dao.insert(new Enrollment(
+                                200L, secondDeveloper, bootcamp));
+
+                Bootcamp emptyBootcamp = new Bootcamp(
+                                2L,
+                                "Spring Developer",
+                                "Spring Training",
+                                LocalDate.of(2027, 1, 10),
+                                LocalDate.of(2027, 2, 10));
+
+                bootcampDao.insert(emptyBootcamp);
+
+                // Simulate persisted data incompatible with domain invariants.
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        assertEquals(1, statement.executeUpdate("""
+                                        UPDATE enrollments
+                                        SET bootcamp_id = 2
+                                        WHERE id = 200
+                                        """));
+                }
+
+                // The first enrollment remains valid.
+                assertTrue(dao.findById(100L).isPresent());
+
+                SQLException exception = assertThrows(
+                                SQLException.class,
+                                dao::findAllById);
+
+                assertEquals(
+                                "Cannot restore enrollment 200",
+                                exception.getMessage());
+
+                assertTrue(exception.getCause() instanceof IllegalArgumentException);
+
+                // A failed listing must not modify persisted data.
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT id, bootcamp_id
+                                                FROM enrollments
+                                                ORDER BY id
+                                                """)) {
+
+                        assertTrue(results.next());
+                        assertEquals(100L, results.getLong("id"));
+                        assertEquals(1L, results.getLong("bootcamp_id"));
+
+                        assertTrue(results.next());
+                        assertEquals(200L, results.getLong("id"));
+                        assertEquals(2L, results.getLong("bootcamp_id"));
+
+                        assertFalse(results.next());
+                }
+
+                assertTrue(dao.findById(100L).isPresent());
         }
 
         @Test

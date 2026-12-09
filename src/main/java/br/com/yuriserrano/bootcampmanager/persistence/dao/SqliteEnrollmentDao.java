@@ -290,6 +290,65 @@ public final class SqliteEnrollmentDao {
     }
 
     /**
+     * Returns all persisted enrollments ordered by ascending ID.
+     *
+     * All enrollments are reconstructed within a single read transaction,
+     * observing the same transactional snapshot.
+     *
+     * @return an unmodifiable list of enrollments ordered by ID
+     * @throws SQLException if retrieval fails or persisted data
+     *                      cannot be reconstructed
+     */
+    public List<Enrollment> findAllById() throws SQLException {
+
+        String sql = """
+                SELECT id
+                FROM enrollments
+                ORDER BY id ASC
+                """;
+
+        try (Connection connection = connectionFactory.openReadTransaction()) {
+
+            try {
+                List<Long> ids = new ArrayList<>();
+
+                try (PreparedStatement statement = connection.prepareStatement(sql);
+                        ResultSet results = statement.executeQuery()) {
+
+                    while (results.next()) {
+                        ids.add(results.getLong("id"));
+                    }
+                }
+
+                List<Enrollment> enrollments = new ArrayList<>(ids.size());
+
+                for (long id : ids) {
+                    Enrollment enrollment = findById(connection, id)
+                            .orElseThrow(() -> new SQLException(
+                                    "Enrollment disappeared during listing: " + id));
+
+                    enrollments.add(enrollment);
+                }
+
+                List<Enrollment> snapshot = List.copyOf(enrollments);
+
+                connection.commit();
+
+                return snapshot;
+
+            } catch (SQLException | RuntimeException exception) {
+                try {
+                    connection.rollback();
+                } catch (SQLException rollbackException) {
+                    exception.addSuppressed(rollbackException);
+                }
+
+                throw exception;
+            }
+        }
+    }
+
+    /**
      * Persists a content completion using a new connection.
      *
      * @param enrollmentId the enrollment identifier
