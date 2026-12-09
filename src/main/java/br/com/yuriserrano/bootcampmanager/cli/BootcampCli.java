@@ -88,6 +88,7 @@ public final class BootcampCli {
             output.println("8 - Add mentorship to bootcamp");
             output.println("9 - Enroll developer in bootcamp");
             output.println("10 - Find enrollment by ID");
+            output.println("11 - List enrollments");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -160,8 +161,50 @@ public final class BootcampCli {
                     }
                 }
 
+                case "11" -> listEnrollments();
+
                 default -> output.println("Invalid option.");
             }
+        }
+    }
+
+    /**
+     * Lists enrollments in service order with their progress
+     * and experience point summaries.
+     */
+    private void listEnrollments() {
+        try {
+            List<Enrollment> enrollments = enrollmentService.getEnrollments();
+
+            if (enrollments.isEmpty()) {
+                output.println("No enrollments found.");
+                return;
+            }
+
+            output.println();
+            output.println("Enrollments:");
+
+            for (Enrollment enrollment : enrollments) {
+                int completedCount = enrollment.getCompletedContents().size();
+
+                int pendingCount = enrollment.getPendingContents().size();
+
+                int totalCount = completedCount + pendingCount;
+
+                output.println(enrollment.getId()
+                        + " - " + enrollment.getDeveloper().getName()
+                        + " | " + enrollment.getBootcamp().getName()
+                        + " | Completed: " + completedCount
+                        + "/" + totalCount
+                        + " | XP: " + enrollment.getEarnedXp()
+                        + "/" + enrollment.getBootcamp().getTotalAvailableXp());
+            }
+
+            output.println();
+            output.println("Total enrollments: " + enrollments.size());
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to retrieve enrollments.");
         }
     }
 
