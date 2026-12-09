@@ -3059,6 +3059,562 @@ class BootcampManagerApplicationTest {
                 assertEnrollmentRowCounts(databasePath, 1L, 0L);
         }
 
+        @Test
+        void shouldDisplayEmptyPersistedEnrollmentListThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "empty-enrollment-listing-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                SqliteDeveloperDao developerDao = new SqliteDeveloperDao(factory);
+
+                developerDao.insert(new Developer(
+                                29L,
+                                "Ruth Santos",
+                                "ruth@example.com"));
+
+                LocalDate startDate = LocalDate.now().plusDays(30);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                Bootcamp bootcamp = new Bootcamp(
+                                7L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                endDate);
+
+                bootcamp.addContent(new Course(
+                                10L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                repository.insert(bootcamp);
+
+                assertEnrollmentRowCounts(databasePath, 0L, 0L);
+
+                String result = runEnrollmentApplication(
+                                databasePath,
+                                """
+                                                11
+                                                0
+                                                """);
+
+                assertEquals(
+                                1L,
+                                result.lines()
+                                                .filter(line -> line.endsWith(
+                                                                "No enrollments found."))
+                                                .count());
+
+                int emptyIndex = result.indexOf(
+                                "No enrollments found.");
+
+                int exitIndex = result.indexOf("Goodbye!");
+
+                assertTrue(emptyIndex >= 0);
+                assertTrue(exitIndex > emptyIndex);
+
+                assertFalse(result.contains("Unable to retrieve enrollments."));
+                assertFalse(result.contains("Enrollments:"));
+                assertFalse(result.contains("Total enrollments:"));
+                assertFalse(result.contains("Ruth Santos"));
+                assertFalse(result.contains("Java Developer"));
+
+                SqliteConnectionFactory reopenedFactory = new SqliteConnectionFactory(
+                                databasePath);
+
+                SqliteDeveloperDao reopenedDeveloperDao = new SqliteDeveloperDao(
+                                reopenedFactory);
+
+                Developer restoredDeveloper = reopenedDeveloperDao.findById(29L)
+                                .orElseThrow();
+
+                assertEquals(29L, restoredDeveloper.getId());
+                assertEquals("Ruth Santos", restoredDeveloper.getName());
+                assertEquals("ruth@example.com", restoredDeveloper.getEmail());
+
+                SqliteBootcampRepository reopenedRepository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(reopenedFactory));
+
+                Bootcamp restoredBootcamp = reopenedRepository.findById(7L)
+                                .orElseThrow();
+
+                assertEquals(7L, restoredBootcamp.getId());
+                assertEquals("Java Developer", restoredBootcamp.getName());
+                assertEquals(startDate, restoredBootcamp.getStartDate());
+                assertEquals(endDate, restoredBootcamp.getEndDate());
+
+                assertFalse(restoredBootcamp.isContentsLocked());
+                assertEquals(1, restoredBootcamp.getContents().size());
+                assertEquals(80L, restoredBootcamp.getTotalAvailableXp());
+
+                Course restoredCourse = assertInstanceOf(
+                                Course.class,
+                                restoredBootcamp.getContents().getFirst());
+
+                assertEquals(10L, restoredCourse.getId());
+                assertEquals("Java Basics", restoredCourse.getTitle());
+                assertEquals("Introduction to Java", restoredCourse.getDescription());
+                assertEquals(8, restoredCourse.getDurationHours());
+
+                assertEnrollmentRowCounts(databasePath, 0L, 0L);
+        }
+
+        @Test
+        void shouldListPersistedEnrollmentsInAscendingIdOrderThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "persisted-enrollment-listing-cli.db");
+
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(
+                                databasePath);
+
+                LocalDate today = LocalDate.now();
+
+                LocalDate startDate = today.plusDays(30);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                LocalDate historicalStartDate = today.minusDays(90);
+                LocalDate historicalEndDate = today.minusDays(30);
+
+                Developer ruth = new Developer(
+                                29L,
+                                "Ruth Santos",
+                                "ruth@example.com");
+
+                Developer beatriz = new Developer(
+                                30L,
+                                "Beatriz Domingos",
+                                "beatriz@example.com");
+
+                Developer yuri = new Developer(
+                                31L,
+                                "Yuri Serrano",
+                                "yuri@example.com");
+
+                SqliteDeveloperDao developerDao = new SqliteDeveloperDao(factory);
+
+                developerDao.insert(ruth);
+                developerDao.insert(beatriz);
+                developerDao.insert(yuri);
+
+                Bootcamp javaBootcamp = new Bootcamp(
+                                7L,
+                                "Java Developer",
+                                "Java Training",
+                                startDate,
+                                endDate);
+
+                javaBootcamp.addContent(new Course(
+                                10L,
+                                "Java Basics",
+                                "Introduction to Java",
+                                8));
+
+                javaBootcamp.addContent(new Mentorship(
+                                20L,
+                                "Career Guidance",
+                                "Career mentoring",
+                                startDate.plusDays(10)));
+
+                javaBootcamp.addContent(new Course(
+                                30L,
+                                "Advanced Java",
+                                "Advanced Java concepts",
+                                12));
+
+                Bootcamp springBootcamp = new Bootcamp(
+                                8L,
+                                "Spring Developer",
+                                "Spring Training",
+                                startDate,
+                                endDate);
+
+                springBootcamp.addContent(new Course(
+                                10L,
+                                "Spring Basics",
+                                "Introduction to Spring",
+                                12));
+
+                springBootcamp.addContent(new Mentorship(
+                                20L,
+                                "Spring Career Guidance",
+                                "Career mentoring",
+                                startDate.plusDays(15)));
+
+                Bootcamp historicalBootcamp = new Bootcamp(
+                                9L,
+                                "Advanced Java",
+                                "Advanced Java Training",
+                                historicalStartDate,
+                                historicalEndDate);
+
+                historicalBootcamp.addContent(new Course(
+                                10L,
+                                "Java Architecture",
+                                "Advanced architecture",
+                                214_748_364));
+
+                historicalBootcamp.addContent(new Course(
+                                20L,
+                                "Java Performance",
+                                "Performance optimization",
+                                214_748_364));
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                repository.insert(javaBootcamp);
+                repository.insert(springBootcamp);
+                repository.insert(historicalBootcamp);
+
+                SqliteEnrollmentDao dao = new SqliteEnrollmentDao(factory);
+
+                long largeEnrollmentId = (long) Integer.MAX_VALUE + 1L;
+                long largeXp = 4_294_967_280L;
+
+                // Insert enrollments in a different order from their IDs.
+                dao.insert(new Enrollment(
+                                300L, ruth, javaBootcamp));
+
+                dao.insert(new Enrollment(
+                                largeEnrollmentId, yuri, historicalBootcamp));
+
+                dao.insert(new Enrollment(
+                                100L, beatriz, springBootcamp));
+
+                dao.completeContent(300L, 10L);
+                dao.completeContent(largeEnrollmentId, 10L);
+                dao.completeContent(largeEnrollmentId, 20L);
+
+                assertEnrollmentRowCounts(databasePath, 3L, 3L);
+
+                String result = runEnrollmentApplication(
+                                databasePath,
+                                """
+                                                11
+                                                0
+                                                """);
+
+                String normalizedResult = result.replace("\r\n", "\n");
+
+                assertTrue(normalizedResult.contains("""
+                                Enrollments:
+                                100 - Beatriz Domingos | Spring Developer | Completed: 0/2 | XP: 0/150
+                                300 - Ruth Santos | Java Developer | Completed: 1/3 | XP: 80/230
+                                2147483648 - Yuri Serrano | Advanced Java | Completed: 2/2 | XP: 4294967280/4294967280
+
+                                Total enrollments: 3
+                                """));
+
+                assertEquals(
+                                3L,
+                                result.lines()
+                                                .filter(line -> line.contains(
+                                                                " | Completed: "))
+                                                .count());
+
+                assertFalse(result.contains("No enrollments found."));
+                assertFalse(result.contains("Unable to retrieve enrollments."));
+
+                assertFalse(result.contains("Completed contents:"));
+                assertFalse(result.contains("Pending contents:"));
+
+                SqliteConnectionFactory reopenedFactory = new SqliteConnectionFactory(
+                                databasePath);
+
+                SqliteEnrollmentDao reopenedDao = new SqliteEnrollmentDao(
+                                reopenedFactory);
+
+                List<Enrollment> restoredEnrollments = reopenedDao.findAllById();
+
+                assertEquals(
+                                List.of(100L, 300L, largeEnrollmentId),
+                                restoredEnrollments.stream()
+                                                .map(Enrollment::getId)
+                                                .toList());
+
+                Enrollment withoutProgress = restoredEnrollments.get(0);
+                Enrollment partialProgress = restoredEnrollments.get(1);
+                Enrollment fullProgress = restoredEnrollments.get(2);
+
+                assertEquals(30L, withoutProgress.getDeveloper().getId());
+                assertEquals(8L, withoutProgress.getBootcamp().getId());
+
+                assertTrue(withoutProgress.getCompletedContents().isEmpty());
+
+                assertEquals(
+                                List.of(10L, 20L),
+                                withoutProgress.getPendingContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(0L, withoutProgress.getEarnedXp());
+                assertEquals(150L, withoutProgress.getBootcamp().getTotalAvailableXp());
+
+                assertEquals(29L, partialProgress.getDeveloper().getId());
+                assertEquals(7L, partialProgress.getBootcamp().getId());
+
+                assertEquals(
+                                List.of(10L),
+                                partialProgress.getCompletedContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(
+                                List.of(20L, 30L),
+                                partialProgress.getPendingContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(80L, partialProgress.getEarnedXp());
+                assertEquals(230L, partialProgress.getBootcamp().getTotalAvailableXp());
+
+                assertEquals(31L, fullProgress.getDeveloper().getId());
+                assertEquals(9L, fullProgress.getBootcamp().getId());
+
+                assertEquals(
+                                List.of(10L, 20L),
+                                fullProgress.getCompletedContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertTrue(fullProgress.getPendingContents().isEmpty());
+
+                assertEquals(largeXp, fullProgress.getEarnedXp());
+                assertEquals(largeXp, fullProgress.getBootcamp().getTotalAvailableXp());
+
+                assertEquals(
+                                historicalStartDate,
+                                fullProgress.getBootcamp().getStartDate());
+
+                assertEquals(
+                                historicalEndDate,
+                                fullProgress.getBootcamp().getEndDate());
+
+                assertTrue(fullProgress.getBootcamp()
+                                .getEndDate()
+                                .isBefore(today));
+
+                assertTrue(restoredEnrollments.stream()
+                                .allMatch(enrollment -> enrollment.getBootcamp()
+                                                .isContentsLocked()));
+
+                assertEnrollmentRowCounts(databasePath, 3L, 3L);
+        }
+
+        @Test
+        void shouldHandlePersistedEnrollmentListingFailureThroughCli()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve(
+                                "invalid-enrollment-listing-cli.db");
+
+                Enrollment validEnrollment = createPersistedEnrollmentForLookup(
+                                databasePath);
+
+                long validEnrollmentId = validEnrollment.getId();
+
+                SqliteConnectionFactory factory = new SqliteConnectionFactory(
+                                databasePath);
+
+                Clock clock = Clock.systemDefaultZone();
+
+                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(
+                                factory,
+                                clock);
+
+                enrollmentService.completeContent(validEnrollmentId, 10L);
+
+                LocalDate startDate = LocalDate.now(clock).plusDays(30);
+                LocalDate endDate = startDate.plusMonths(2);
+
+                Bootcamp secondBootcamp = new Bootcamp(
+                                8L,
+                                "Spring Developer",
+                                "Spring Training",
+                                startDate,
+                                endDate);
+
+                secondBootcamp.addContent(new Course(
+                                10L,
+                                "Spring Basics",
+                                "Introduction to Spring",
+                                12));
+
+                SqliteBootcampRepository repository = new SqliteBootcampRepository(
+                                new SqliteBootcampDao(factory));
+
+                repository.insert(secondBootcamp);
+
+                long invalidEnrollmentId = Long.MAX_VALUE;
+
+                assertTrue(validEnrollmentId > 0);
+                assertTrue(validEnrollmentId < invalidEnrollmentId);
+
+                SqliteEnrollmentDao dao = new SqliteEnrollmentDao(factory);
+
+                dao.insert(new Enrollment(
+                                invalidEnrollmentId,
+                                validEnrollment.getDeveloper(),
+                                secondBootcamp));
+
+                assertEnrollmentRowCounts(databasePath, 2L, 1L);
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+
+                        assertEquals(
+                                        1,
+                                        statement.executeUpdate("""
+                                                        UPDATE bootcamps
+                                                        SET start_date = '2027-02-30'
+                                                        WHERE id = 8
+                                                        """));
+                }
+
+                String result = runEnrollmentApplication(
+                                databasePath,
+                                "11\n"
+                                                + "10\n" + validEnrollmentId + "\n"
+                                                + "0\n");
+
+                int failureIndex = result.indexOf(
+                                "Unable to retrieve enrollments.");
+
+                int foundIndex = result.indexOf(
+                                "Enrollment found.");
+
+                int exitIndex = result.indexOf("Goodbye!");
+
+                assertTrue(failureIndex >= 0);
+                assertTrue(foundIndex > failureIndex);
+                assertTrue(exitIndex > foundIndex);
+
+                assertEquals(
+                                1L,
+                                result.lines()
+                                                .filter(line -> line.endsWith(
+                                                                "Unable to retrieve enrollments."))
+                                                .count());
+
+                assertEquals(
+                                1L,
+                                result.lines()
+                                                .filter(line -> line.endsWith(
+                                                                "Enrollment found."))
+                                                .count());
+
+                assertTrue(result.replace("\r\n", "\n").contains("""
+                                Enrollment found.
+                                Enrollment ID: %d
+                                Developer: Ruth Santos
+                                Bootcamp: Java Developer
+                                Completed contents: 1
+                                Pending contents: 2
+                                Earned XP: 80
+                                Total available XP: 230
+
+                                Completed contents:
+                                  10 - Java Basics (80 XP)
+
+                                Pending contents:
+                                  20 - Career Guidance (30 XP)
+                                  30 - Advanced Java (120 XP)
+                                """.formatted(validEnrollmentId)));
+
+                assertFalse(result.contains("Enrollments:"));
+                assertFalse(result.contains("Total enrollments:"));
+                assertFalse(result.contains(" | Completed: "));
+                assertFalse(result.contains("No enrollments found."));
+
+                assertFalse(result.contains("Enrollment not found."));
+                assertFalse(result.contains("Unable to retrieve enrollment."));
+                assertFalse(result.contains("Invalid enrollment ID."));
+
+                assertFalse(result.contains("Spring Developer"));
+                assertFalse(result.contains("Spring Basics"));
+
+                assertFalse(result.contains("Invalid persisted bootcamp data"));
+                assertFalse(result.contains("DateTimeParseException"));
+                assertFalse(result.contains("IllegalArgumentException"));
+                assertFalse(result.contains("IllegalStateException"));
+                assertFalse(result.contains("SQLException"));
+                assertFalse(result.contains("2027-02-30"));
+
+                SqliteConnectionFactory reopenedFactory = new SqliteConnectionFactory(
+                                databasePath);
+
+                SqliteEnrollmentDao reopenedDao = new SqliteEnrollmentDao(
+                                reopenedFactory);
+
+                Enrollment restored = reopenedDao.findById(validEnrollmentId)
+                                .orElseThrow();
+
+                assertEquals(validEnrollmentId, restored.getId());
+                assertEquals(29L, restored.getDeveloper().getId());
+                assertEquals(7L, restored.getBootcamp().getId());
+
+                assertTrue(restored.getBootcamp().isContentsLocked());
+
+                assertEquals(
+                                List.of(10L),
+                                restored.getCompletedContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(
+                                List.of(20L, 30L),
+                                restored.getPendingContents().stream()
+                                                .map(Content::getId)
+                                                .toList());
+
+                assertEquals(80L, restored.getEarnedXp());
+                assertEquals(230L, restored.getBootcamp().getTotalAvailableXp());
+
+                try (Connection connection = reopenedFactory.openConnection();
+                                Statement statement = connection.createStatement();
+                                ResultSet results = statement.executeQuery("""
+                                                SELECT e.id AS enrollment_id,
+                                                       e.developer_id,
+                                                       e.bootcamp_id,
+                                                       b.start_date,
+                                                       b.contents_locked
+                                                FROM enrollments e
+                                                JOIN bootcamps b
+                                                    ON b.id = e.bootcamp_id
+                                                WHERE e.bootcamp_id = 8
+                                                """)) {
+
+                        assertTrue(results.next());
+
+                        assertEquals(
+                                        invalidEnrollmentId,
+                                        results.getLong("enrollment_id"));
+
+                        assertEquals(29L, results.getLong("developer_id"));
+                        assertEquals(8L, results.getLong("bootcamp_id"));
+
+                        assertEquals(
+                                        "2027-02-30",
+                                        results.getString("start_date"));
+
+                        assertEquals(1, results.getInt("contents_locked"));
+
+                        assertFalse(results.next());
+                }
+
+                assertEnrollmentRowCounts(databasePath, 2L, 1L);
+        }
+
         private static Enrollment createPersistedEnrollmentForLookup(
                         Path databasePath) throws Exception {
 
