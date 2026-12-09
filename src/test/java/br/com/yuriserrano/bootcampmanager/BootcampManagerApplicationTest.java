@@ -3676,7 +3676,7 @@ class BootcampManagerApplicationTest {
 
                 assertEnrollmentRowCounts(databasePath, 1L, 0L);
 
-                // Persist progress using a new service instance.
+                // Verify the initial progress before completing content through the CLI.
                 SqliteConnectionFactory progressFactory = new SqliteConnectionFactory(
                                 databasePath);
 
@@ -3699,11 +3699,10 @@ class BootcampManagerApplicationTest {
 
                 assertTrue(initialEnrollment.getBootcamp().isContentsLocked());
 
-                SqliteEnrollmentService enrollmentService = new SqliteEnrollmentService(
-                                progressFactory,
-                                clock);
-
-                enrollmentService.completeContent(enrollmentId, 1L);
+                String completionResult = runEnrollmentApplication(
+                                databasePath,
+                                "12\n" + enrollmentId + "\n1\n0\n");
+                assertTrue(completionResult.contains("Content completed successfully."));
 
                 assertEnrollmentRowCounts(databasePath, 1L, 1L);
 
@@ -3736,19 +3735,17 @@ class BootcampManagerApplicationTest {
                                 Total enrollments: 1
                                 """.formatted(enrollmentId);
 
-                // Second execution: restore both enrollment queries.
-                String secondResult = runEnrollmentApplication(
+                String firstQueryResult = runEnrollmentApplication(
                                 databasePath,
                                 queryCommands);
 
                 assertEnrollmentRowCounts(databasePath, 1L, 1L);
 
-                // Third execution: verify that the query results remain consistent.
-                String thirdResult = runEnrollmentApplication(
+                String secondQueryResult = runEnrollmentApplication(
                                 databasePath,
                                 queryCommands);
 
-                for (String result : List.of(secondResult, thirdResult)) {
+                for (String result : List.of(firstQueryResult, secondQueryResult)) {
 
                         String normalizedResult = result.replace("\r\n", "\n");
 
@@ -3836,6 +3833,94 @@ class BootcampManagerApplicationTest {
                                                 .toList());
 
                 assertEnrollmentRowCounts(databasePath, 1L, 1L);
+        }
+
+        @Test
+        void shouldPreserveEnrollmentProgressAfterRejectedOrFailedCliCompletion()
+                        throws Exception {
+
+                Path databasePath = tempDir.resolve("persistent-content-completion-cli.db");
+                Enrollment enrollment = createPersistedEnrollmentForLookup(databasePath);
+                long enrollmentId = enrollment.getId();
+                SqliteConnectionFactory factory = new SqliteConnectionFactory(databasePath);
+                SqliteEnrollmentService service = new SqliteEnrollmentService(
+                                factory, Clock.systemDefaultZone());
+                SqliteEnrollmentDao enrollmentDao = new SqliteEnrollmentDao(factory);
+                new SqliteDeveloperDao(factory).insert(new Developer(
+                                30L, "Beatriz Domingos", "beatriz@example.com"));
+                long otherEnrollmentId = service.enroll(30L, enrollment.getBootcamp().getId()).getId();
+
+                Bootcamp foreignBootcamp = new Bootcamp(
+                                8L, "Spring Developer", "Spring Training",
+                                enrollment.getBootcamp().getStartDate(),
+                                enrollment.getBootcamp().getEndDate());
+                foreignBootcamp.addContent(new Course(10L, "Spring Basics", "Spring Training", 15));
+                foreignBootcamp.addContent(new Course(40L, "Spring Testing", "Spring Training", 6));
+                new SqliteBootcampDao(factory).insert(foreignBootcamp);
+
+                String command = "12\n" + enrollmentId + "\n";
+                String mentorshipResult = runEnrollmentApplication(databasePath, command + "20\n0\n");
+                assertTrue(mentorshipResult.contains("Content completed successfully."));
+                assertEnrollmentRowCounts(databasePath, 2L, 1L);
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+                        statement.executeUpdate("""
+                                        CREATE TRIGGER fail_completion_for_test
+                                        AFTER INSERT ON completed_contents
+                                        BEGIN
+                                            SELECT RAISE(FAIL, 'Simulated completion failure');
+                                        END
+                                        """);
+                }
+
+                String rejected = runEnrollmentApplication(databasePath,
+                                command + "20\n" // Already completed.
+                                                + command + "40\n" // Only in the other bootcamp.
+                                                + command + "50\n" // No such content.
+                                                + "12\n999\n10\n" // No such enrollment.
+                                                + command + "10\n0\n"); // Write fails after insert.
+                assertEquals(3L, rejected.lines().filter(line -> line.endsWith(
+                                "Enrollment not found or content not in its catalog.")).count());
+                assertTrue(rejected.contains("Content is already completed."));
+                assertTrue(rejected.contains("Unable to complete content."));
+                assertFalse(rejected.contains("Simulated completion failure"));
+                assertFalse(rejected.contains("Content completed successfully."));
+                assertEnrollmentRowCounts(databasePath, 2L, 1L);
+
+                Enrollment partial = enrollmentDao.findById(enrollmentId).orElseThrow();
+                assertEquals(List.of(20L), partial.getCompletedContents().stream()
+                                .map(Content::getId).toList());
+                assertEquals(List.of(10L, 30L), partial.getPendingContents().stream()
+                                .map(Content::getId).toList());
+                assertEquals(30L, partial.getEarnedXp());
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+                        statement.executeUpdate("DROP TRIGGER fail_completion_for_test");
+                }
+
+                String completed = runEnrollmentApplication(databasePath,
+                                command + "30\n" + command + "10\n0\n");
+                assertEquals(2L, completed.lines().filter(line -> line.endsWith(
+                                "Content completed successfully.")).count());
+                String reopened = runEnrollmentApplication(databasePath,
+                                "10\n" + enrollmentId + "\n11\n0\n");
+                assertTrue(reopened.contains("Completed contents: 3"));
+                assertTrue(reopened.contains("Pending contents: 0"));
+                assertTrue(reopened.contains("Earned XP: 230"));
+                assertTrue(reopened.contains(enrollmentId
+                                + " - Ruth Santos | Java Developer | Completed: 3/3 | XP: 230/230"));
+                assertTrue(reopened.contains(otherEnrollmentId
+                                + " - Beatriz Domingos | Java Developer | Completed: 0/3 | XP: 0/230"));
+
+                Enrollment restored = enrollmentDao.findById(enrollmentId).orElseThrow();
+                assertEquals(List.of(10L, 20L, 30L), restored.getCompletedContents().stream()
+                                .map(Content::getId).toList());
+                assertTrue(restored.getPendingContents().isEmpty());
+                assertEquals(230L, restored.getEarnedXp());
+                assertTrue(restored.getBootcamp().isContentsLocked());
+                assertEnrollmentRowCounts(databasePath, 2L, 3L);
         }
 
         private static Enrollment createPersistedEnrollmentForLookup(
