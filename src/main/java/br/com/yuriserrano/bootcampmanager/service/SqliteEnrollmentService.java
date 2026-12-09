@@ -4,6 +4,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 
@@ -146,6 +147,20 @@ public final class SqliteEnrollmentService implements EnrollmentService {
         } catch (SQLException exception) {
             throw new IllegalStateException(
                     "Failed to retrieve enrollment", exception);
+        }
+    }
+
+    /**
+     * {@inheritDoc}
+     */
+    @Override
+    public List<Enrollment> getEnrollments() {
+        try {
+            return enrollmentDao.findAllById();
+
+        } catch (SQLException exception) {
+            throw new IllegalStateException(
+                    "Failed to list enrollments", exception);
         }
     }
 

@@ -1,5 +1,6 @@
 package br.com.yuriserrano.bootcampmanager.service;
 
+import java.util.List;
 import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Enrollment;
@@ -35,6 +36,19 @@ public interface EnrollmentService {
      * @throws IllegalStateException if persistence fails
      */
     Optional<Enrollment> findById(long enrollmentId);
+
+    /**
+     * Returns all persisted enrollments ordered by ascending ID,
+     * including historical enrollments.
+     *
+     * The returned list is structurally unmodifiable.
+     * Subsequent persistence operations do not update previously
+     * returned snapshots.
+     *
+     * @return an unmodifiable list of enrollments, possibly empty
+     * @throws IllegalStateException if persistence fails
+     */
+    List<Enrollment> getEnrollments();
 
     /**
      * Completes a content item in a persisted enrollment.

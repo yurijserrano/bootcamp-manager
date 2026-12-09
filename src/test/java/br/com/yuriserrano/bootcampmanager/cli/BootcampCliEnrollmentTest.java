@@ -107,6 +107,11 @@ class BootcampCliEnrollmentTest {
             }
 
             @Override
+            public List<Enrollment> getEnrollments() {
+                throw new AssertionError("Unexpected enrollment listing");
+            }
+
+            @Override
             public void completeContent(long enrollmentId, long contentId) {
                 throw new AssertionError("Unexpected content completion");
             }
@@ -258,6 +263,11 @@ class BootcampCliEnrollmentTest {
             @Override
             public Optional<Enrollment> findById(long enrollmentId) {
                 throw new AssertionError("Unexpected enrollment lookup");
+            }
+
+            @Override
+            public List<Enrollment> getEnrollments() {
+                throw new AssertionError("Unexpected enrollment listing");
             }
 
             @Override

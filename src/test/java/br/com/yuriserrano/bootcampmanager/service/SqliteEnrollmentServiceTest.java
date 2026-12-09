@@ -11,6 +11,7 @@ import java.sql.SQLException;
 import java.time.Clock;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -420,6 +421,178 @@ class SqliteEnrollmentServiceTest {
                 assertTrue(restoredSecond.getCompletedContents().isEmpty());
                 assertEquals(1, restoredSecond.getPendingContents().size());
                 assertEquals(0L, restoredSecond.getEarnedXp());
+        }
+
+        @Test
+        void shouldReturnEmptyEnrollmentList() {
+
+                EnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                assertTrue(service.getEnrollments().isEmpty());
+        }
+
+        @Test
+        void shouldListHistoricalEnrollmentsAndPreserveSnapshots()
+                        throws Exception {
+
+                EnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                Enrollment firstEnrollment = service.enroll(1L, 1L);
+
+                List<Enrollment> initialSnapshot = service.getEnrollments();
+
+                assertEquals(1, initialSnapshot.size());
+
+                assertEquals(
+                                firstEnrollment.getId(),
+                                initialSnapshot.getFirst().getId());
+
+                assertEquals(0L, initialSnapshot.getFirst().getEarnedXp());
+
+                Developer secondDeveloper = new Developer(
+                                2L, "Beatriz", "beatriz@example.com");
+
+                new SqliteDeveloperDao(factory).insert(secondDeveloper);
+
+                Enrollment secondEnrollment = service.enroll(2L, 1L);
+
+                service.completeContent(
+                                firstEnrollment.getId(), 10L);
+
+                // Retrieve enrollments after the bootcamp has ended.
+                EnrollmentService laterService = new SqliteEnrollmentService(
+                                createFactory(),
+                                Clock.fixed(
+                                                LocalDate.of(2027, 2, 11)
+                                                                .atStartOfDay(ZoneOffset.UTC)
+                                                                .toInstant(),
+                                                ZoneOffset.UTC));
+
+                List<Enrollment> updatedSnapshot = laterService.getEnrollments();
+
+                List<Long> expectedIds = List.of(
+                                firstEnrollment.getId(),
+                                secondEnrollment.getId())
+                                .stream()
+                                .sorted()
+                                .toList();
+
+                assertEquals(
+                                expectedIds,
+                                updatedSnapshot.stream()
+                                                .map(Enrollment::getId)
+                                                .toList());
+
+                Enrollment restoredFirst = updatedSnapshot.stream()
+                                .filter(enrollment -> enrollment.getId() == firstEnrollment.getId())
+                                .findFirst()
+                                .orElseThrow();
+
+                Enrollment restoredSecond = updatedSnapshot.stream()
+                                .filter(enrollment -> enrollment.getId() == secondEnrollment.getId())
+                                .findFirst()
+                                .orElseThrow();
+
+                assertEquals(1L, restoredFirst.getDeveloper().getId());
+                assertEquals("Ruth", restoredFirst.getDeveloper().getName());
+                assertEquals(1L, restoredFirst.getBootcamp().getId());
+
+                assertEquals(1, restoredFirst.getCompletedContents().size());
+                assertTrue(restoredFirst.getPendingContents().isEmpty());
+                assertEquals(80L, restoredFirst.getEarnedXp());
+
+                assertEquals(2L, restoredSecond.getDeveloper().getId());
+                assertEquals("Beatriz", restoredSecond.getDeveloper().getName());
+                assertEquals(1L, restoredSecond.getBootcamp().getId());
+
+                assertTrue(restoredSecond.getCompletedContents().isEmpty());
+                assertEquals(1, restoredSecond.getPendingContents().size());
+                assertEquals(0L, restoredSecond.getEarnedXp());
+
+                assertTrue(restoredFirst.getBootcamp().isContentsLocked());
+                assertTrue(restoredSecond.getBootcamp().isContentsLocked());
+
+                assertThrows(
+                                UnsupportedOperationException.class,
+                                updatedSnapshot::clear);
+
+                // Previously returned objects retain their original state.
+                assertEquals(1, initialSnapshot.size());
+
+                assertEquals(
+                                firstEnrollment.getId(),
+                                initialSnapshot.getFirst().getId());
+
+                assertTrue(initialSnapshot.getFirst()
+                                .getCompletedContents().isEmpty());
+
+                assertEquals(1, initialSnapshot.getFirst()
+                                .getPendingContents().size());
+
+                assertEquals(0L, initialSnapshot.getFirst().getEarnedXp());
+        }
+
+        @Test
+        void shouldTranslateEnrollmentListingPersistenceFailure()
+                        throws Exception {
+
+                EnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                service.enroll(1L, 1L);
+
+                try (var connection = factory.openConnection();
+                                var statement = connection.createStatement()) {
+
+                        statement.executeUpdate("""
+                                        ALTER TABLE enrollments
+                                        RENAME TO enrollments_unavailable
+                                        """);
+                }
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                service::getEnrollments);
+
+                assertEquals(
+                                "Failed to list enrollments",
+                                exception.getMessage());
+
+                assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
+        }
+
+        @Test
+        void shouldRejectInvalidPersistedEnrollmentDuringListing()
+                        throws Exception {
+
+                long enrollmentId = createEnrollmentWithEmptyPersistedBootcamp();
+
+                EnrollmentService service = new SqliteEnrollmentService(
+                                factory, ENROLLMENT_CLOCK);
+
+                IllegalStateException exception = assertThrows(
+                                IllegalStateException.class,
+                                service::getEnrollments);
+
+                assertEquals(
+                                "Failed to list enrollments",
+                                exception.getMessage());
+
+                SQLException persistenceCause = assertInstanceOf(
+                                SQLException.class,
+                                exception.getCause());
+
+                assertEquals(
+                                "Cannot restore enrollment " + enrollmentId,
+                                persistenceCause.getMessage());
+
+                assertInstanceOf(
+                                IllegalArgumentException.class,
+                                persistenceCause.getCause());
         }
 
         @Test

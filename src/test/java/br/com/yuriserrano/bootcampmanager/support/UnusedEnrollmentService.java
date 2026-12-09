@@ -1,5 +1,6 @@
 package br.com.yuriserrano.bootcampmanager.support;
 
+import java.util.List;
 import java.util.Optional;
 
 import br.com.yuriserrano.bootcampmanager.model.Enrollment;
@@ -19,6 +20,11 @@ public final class UnusedEnrollmentService implements EnrollmentService {
     @Override
     public Optional<Enrollment> findById(long enrollmentId) {
         throw new AssertionError("Unexpected enrollment lookup");
+    }
+
+    @Override
+    public List<Enrollment> getEnrollments() {
+        throw new AssertionError("Unexpected enrollment listing");
     }
 
     @Override
