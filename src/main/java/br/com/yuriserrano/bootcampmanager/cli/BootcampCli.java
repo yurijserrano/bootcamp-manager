@@ -14,6 +14,7 @@ import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.model.Enrollment;
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Content;
+import br.com.yuriserrano.bootcampmanager.model.ContentAlreadyCompletedException;
 import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
@@ -89,6 +90,7 @@ public final class BootcampCli {
             output.println("9 - Enroll developer in bootcamp");
             output.println("10 - Find enrollment by ID");
             output.println("11 - List enrollments");
+            output.println("12 - Complete content");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -163,9 +165,71 @@ public final class BootcampCli {
 
                 case "11" -> listEnrollments();
 
+                case "12" -> {
+                    if (!completeContent()) {
+                        return;
+                    }
+                }
+
                 default -> output.println("Invalid option.");
             }
         }
+    }
+
+    /**
+     * Prompts for the enrollment and content to mark as completed.
+     *
+     * @return true to continue the CLI, or false if input ends
+     */
+    private boolean completeContent() {
+        output.print("Enrollment ID: ");
+        output.flush();
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        long enrollmentId;
+        try {
+            enrollmentId = readPositiveId();
+        } catch (NumberFormatException exception) {
+            output.println("Invalid enrollment ID.");
+            return true;
+        }
+
+        output.print("Content ID: ");
+        output.flush();
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        long contentId;
+        try {
+            contentId = readPositiveId();
+        } catch (NumberFormatException exception) {
+            output.println("Invalid content ID.");
+            return true;
+        }
+
+        try {
+            enrollmentService.completeContent(enrollmentId, contentId);
+            output.println("Content completed successfully.");
+        } catch (ContentAlreadyCompletedException exception) {
+            output.println("Content is already completed.");
+        } catch (IllegalArgumentException exception) {
+            output.println("Enrollment not found or content not in its catalog.");
+        } catch (IllegalStateException exception) {
+            output.println("Unable to complete content.");
+        }
+
+        return true;
+    }
+
+    private long readPositiveId() {
+        long id = Long.parseLong(input.nextLine().strip());
+        if (id <= 0) {
+            throw new NumberFormatException("ID must be positive");
+        }
+        return id;
     }
 
     /**

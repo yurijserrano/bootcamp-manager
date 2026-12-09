@@ -69,7 +69,7 @@ public class Enrollment {
      * @param contentId the identifier of the content to complete
      * @throws IllegalArgumentException if the content does not belong
      *                                  to this bootcamp
-     * @throws IllegalStateException    if the content is already completed
+     * @throws ContentAlreadyCompletedException if the content is already completed
      */
     public void completeContent(long contentId) {
         boolean found = false;
@@ -87,8 +87,7 @@ public class Enrollment {
         }
 
         if (!completedContentIds.add(contentId)) {
-            throw new IllegalStateException(
-                    "Content is already completed");
+            throw new ContentAlreadyCompletedException();
         }
     }
 

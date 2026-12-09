@@ -3,6 +3,7 @@ package br.com.yuriserrano.bootcampmanager.service;
 import java.util.List;
 import java.util.Optional;
 
+import br.com.yuriserrano.bootcampmanager.model.ContentAlreadyCompletedException;
 import br.com.yuriserrano.bootcampmanager.model.Enrollment;
 
 /**
@@ -57,8 +58,8 @@ public interface EnrollmentService {
      * @param contentId    the content identifier to complete
      * @throws IllegalArgumentException if the enrollment or
      *                                  content is invalid
-     * @throws IllegalStateException    if the content is already completed
-     *                                  or persistence fails
+     * @throws ContentAlreadyCompletedException if the content is already completed
+     * @throws IllegalStateException if persistence fails
      */
     void completeContent(long enrollmentId, long contentId);
 }
