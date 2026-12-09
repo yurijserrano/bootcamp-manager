@@ -87,6 +87,7 @@ public final class BootcampCli {
             output.println("7 - Add course to bootcamp");
             output.println("8 - Add mentorship to bootcamp");
             output.println("9 - Enroll developer in bootcamp");
+            output.println("10 - Find enrollment by ID");
             output.println("0 - Exit");
             output.print("Choose an option: ");
             output.flush();
@@ -153,9 +154,64 @@ public final class BootcampCli {
                     }
                 }
 
+                case "10" -> {
+                    if (!findEnrollmentById()) {
+                        return;
+                    }
+                }
+
                 default -> output.println("Invalid option.");
             }
         }
+    }
+
+    /**
+     * Prompts for an enrollment ID and displays the matching
+     * enrollment and its progress.
+     *
+     * @return true to continue the CLI, or false if input ends
+     */
+    private boolean findEnrollmentById() {
+        output.print("Enrollment ID: ");
+        output.flush();
+
+        if (!input.hasNextLine()) {
+            return false;
+        }
+
+        long enrollmentId;
+
+        try {
+            enrollmentId = Long.parseLong(input.nextLine().strip());
+
+        } catch (NumberFormatException exception) {
+            output.println("Invalid enrollment ID.");
+            return true;
+        }
+
+        if (enrollmentId <= 0) {
+            output.println("Invalid enrollment ID.");
+            return true;
+        }
+
+        try {
+            Optional<Enrollment> result = enrollmentService.findById(enrollmentId);
+
+            if (result.isEmpty()) {
+                output.println("Enrollment not found.");
+                return true;
+            }
+
+            output.println();
+            output.println("Enrollment found.");
+
+            printEnrollmentDetails(result.orElseThrow());
+
+        } catch (IllegalStateException exception) {
+            output.println("Unable to retrieve enrollment.");
+        }
+
+        return true;
     }
 
     /**
@@ -779,6 +835,60 @@ public final class BootcampCli {
         }
 
         return true;
+    }
+
+    /**
+     * Displays an enrollment, its progress and experience points.
+     *
+     * @param enrollment the enrollment to display
+     */
+    private void printEnrollmentDetails(Enrollment enrollment) {
+        List<Content> completedContents = enrollment.getCompletedContents();
+
+        List<Content> pendingContents = enrollment.getPendingContents();
+
+        output.println("Enrollment ID: " + enrollment.getId());
+        output.println("Developer: " + enrollment.getDeveloper().getName());
+        output.println("Bootcamp: " + enrollment.getBootcamp().getName());
+
+        output.println("Completed contents: " + completedContents.size());
+        output.println("Pending contents: " + pendingContents.size());
+        output.println("Earned XP: " + enrollment.getEarnedXp());
+        output.println("Total available XP: "
+                + enrollment.getBootcamp().getTotalAvailableXp());
+
+        output.println();
+
+        printEnrollmentContents(
+                "Completed contents:", completedContents);
+
+        output.println();
+
+        printEnrollmentContents(
+                "Pending contents:", pendingContents);
+    }
+
+    /**
+     * Displays an ordered group of enrollment contents.
+     *
+     * @param heading  the heading of the content group
+     * @param contents the contents to display
+     */
+    private void printEnrollmentContents(
+            String heading, List<Content> contents) {
+
+        output.println(heading);
+
+        if (contents.isEmpty()) {
+            output.println("  None.");
+            return;
+        }
+
+        for (Content content : contents) {
+            output.println("  " + content.getId()
+                    + " - " + content.getTitle()
+                    + " (" + content.calculateXp() + " XP)");
+        }
     }
 
     /**
