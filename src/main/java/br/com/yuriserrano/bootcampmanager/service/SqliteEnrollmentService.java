@@ -110,7 +110,7 @@ public final class SqliteEnrollmentService implements EnrollmentService {
                 enrollment = enrollmentDao.insertWithGeneratedId(
                         connection, developer, bootcamp);
 
-                connection.commit();
+                SqliteConnectionFactory.commitAndEndTransaction(connection);
 
             } catch (SQLException | RuntimeException exception) {
                 try {
@@ -190,7 +190,7 @@ public final class SqliteEnrollmentService implements EnrollmentService {
                 enrollmentDao.completeContent(
                         connection, enrollmentId, contentId);
 
-                connection.commit();
+                SqliteConnectionFactory.commitAndEndTransaction(connection);
 
             } catch (SQLException | RuntimeException exception) {
                 try {

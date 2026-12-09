@@ -3,6 +3,7 @@ package br.com.yuriserrano.bootcampmanager.persistence;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Objects;
 
 import javax.sql.DataSource;
@@ -79,6 +80,20 @@ public final class SqliteConnectionFactory {
      */
     public Connection openImmediateTransaction() throws SQLException {
         return openTransaction(immediateDataSource);
+    }
+
+    /**
+     * Commits an active write transaction without starting another one.
+     * The caller must close the connection after a successful commit.
+     *
+     * @param connection the connection with an active immediate transaction
+     * @throws SQLException if the transaction cannot be committed
+     */
+    public static void commitAndEndTransaction(Connection connection) throws SQLException {
+        // SQLite JDBC's commit() issues COMMIT followed by another BEGIN IMMEDIATE.
+        try (Statement statement = connection.createStatement()) {
+            statement.execute("COMMIT");
+        }
     }
 
     /**
