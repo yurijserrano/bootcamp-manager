@@ -188,12 +188,13 @@ public final class SqliteDeveloperDao {
 
         Developer.validateDetails(name, email);
         String normalizedName = DeveloperNameNormalizer.normalize(name);
+        String trimmedEmail = email.strip();
 
         try (Connection connection = connectionFactory.openConnection();
                 PreparedStatement statement = connection.prepareStatement(sql)) {
 
             statement.setString(1, name);
-            statement.setString(2, email);
+            statement.setString(2, trimmedEmail);
             statement.setString(3, normalizedName);
 
             try (ResultSet results = statement.executeQuery()) {
@@ -208,7 +209,7 @@ public final class SqliteDeveloperDao {
                 if (results.next()) {
                     throw new SQLException("Developer insertion returned more than one generated ID");
                 }
-                return new Developer(generatedId, name, email);
+                return new Developer(generatedId, name, trimmedEmail);
             }
         }
     }

@@ -118,13 +118,13 @@ class BootcampManagerApplicationTest {
                 try (Connection connection = factory.openConnection();
                                 Statement statement = connection.createStatement();
                                 ResultSet results = statement.executeQuery("""
-                                                SELECT COUNT(*)
+                                                SELECT group_concat(version ORDER BY installed_rank)
                                                 FROM flyway_schema_history
-                                                WHERE success = 1
+                                                WHERE success = 1 AND version IS NOT NULL
                                                 """)) {
 
                         assertTrue(results.next());
-                        assertEquals(2, results.getInt(1));
+                        assertEquals("1,2,3", results.getString(1));
                 }
         }
 
@@ -341,6 +341,50 @@ class BootcampManagerApplicationTest {
 
                 assertEquals("João Silva", persisted.getName());
                 assertEquals("joao@example.com", persisted.getEmail());
+        }
+
+        @Test
+        void shouldContinueAfterRejectingDuplicateDeveloperEmails() {
+                Path databasePath = tempDir.resolve("duplicate-email-cli.db");
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("""
+                                                3
+                                                Beatriz Domingos
+                                                beatriz@example.com
+                                                3
+                                                Beatriz Domingos
+                                                beatriz@example.com
+                                                3
+                                                Ruth Santos
+                                                BEATRIZ@EXAMPLE.COM
+                                                3
+                                                Beatriz Domingos
+                                                beatriz.work@example.com
+                                                2
+                                                Beatriz
+                                                2
+                                                Ruth
+                                                0
+                                                """),
+                                output,
+                                errors);
+
+                String result = output.toString();
+                assertEquals(0, exitCode);
+                assertEquals(2, result.lines()
+                                .filter(line -> line.equals("Developer registered successfully.")).count());
+                assertEquals(2, result.lines()
+                                .filter(line -> line.endsWith("Developer email is already registered.")).count());
+                assertTrue(result.contains("2 developers found."));
+                assertTrue(result.contains("Email:  beatriz@example.com"));
+                assertTrue(result.contains("Email:  beatriz.work@example.com"));
+                assertTrue(result.contains("No developers found."));
+                assertTrue(result.contains("Goodbye!"));
+                assertFalse(result.contains("SQLITE_CONSTRAINT"));
+                assertTrue(errors.toString().isEmpty());
         }
 
         @Test

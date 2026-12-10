@@ -3,6 +3,9 @@ package br.com.yuriserrano.bootcampmanager.service;
 import java.sql.SQLException;
 import java.util.Objects;
 
+import org.sqlite.SQLiteErrorCode;
+import org.sqlite.SQLiteException;
+
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.persistence.dao.SqliteDeveloperDao;
 
@@ -32,6 +35,10 @@ public final class SqliteDeveloperRegistration implements DeveloperRegistration 
         try {
             return developerDao.insertWithGeneratedId(name, email);
         } catch (SQLException exception) {
+            if (exception instanceof SQLiteException sqliteException
+                    && sqliteException.getResultCode() == SQLiteErrorCode.SQLITE_CONSTRAINT_UNIQUE) {
+                throw new DeveloperEmailAlreadyRegisteredException(exception);
+            }
             throw new IllegalStateException(
                     "Failed to register developer",
                     exception);

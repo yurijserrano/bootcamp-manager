@@ -109,11 +109,11 @@ class SqliteDeveloperNameSearchMigrationTest {
                 ResultSet results = statement.executeQuery("""
                         SELECT COUNT(*)
                         FROM flyway_schema_history
-                        WHERE success = 1
+                        WHERE version = '2' AND success = 1
                         """)) {
 
             assertTrue(results.next());
-            assertEquals(2, results.getInt(1));
+            assertEquals(1, results.getInt(1));
         }
     }
 }

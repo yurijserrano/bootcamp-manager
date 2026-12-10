@@ -8,7 +8,9 @@ import java.util.Objects;
 
 import javax.sql.DataSource;
 
+import org.sqlite.Collation;
 import org.sqlite.SQLiteConfig;
+import org.sqlite.SQLiteConnection;
 import org.sqlite.SQLiteDataSource;
 
 /**
@@ -34,14 +36,14 @@ public final class SqliteConnectionFactory {
         SQLiteConfig config = new SQLiteConfig();
         config.enforceForeignKeys(true);
 
-        this.dataSource = new SQLiteDataSource(config);
+        this.dataSource = new EmailCollationDataSource(config);
         this.dataSource.setUrl(jdbcUrl);
         this.dataSource.setTransactionMode("DEFERRED");
 
         SQLiteConfig immediateConfig = new SQLiteConfig();
         immediateConfig.enforceForeignKeys(true);
 
-        this.immediateDataSource = new SQLiteDataSource(immediateConfig);
+        this.immediateDataSource = new EmailCollationDataSource(immediateConfig);
         this.immediateDataSource.setUrl(jdbcUrl);
         this.immediateDataSource.setTransactionMode("IMMEDIATE");
     }
@@ -114,13 +116,16 @@ public final class SqliteConnectionFactory {
             return connection;
 
         } catch (SQLException | RuntimeException exception) {
-            try {
-                connection.close();
-            } catch (SQLException closeException) {
-                exception.addSuppressed(closeException);
-            }
-
+            closeAfterFailure(connection, exception);
             throw exception;
+        }
+    }
+
+    private static void closeAfterFailure(Connection connection, Throwable failure) {
+        try {
+            connection.close();
+        } catch (SQLException closeException) {
+            failure.addSuppressed(closeException);
         }
     }
 
@@ -131,5 +136,30 @@ public final class SqliteConnectionFactory {
      */
     DataSource dataSource() {
         return dataSource;
+    }
+
+    private static final class EmailCollationDataSource extends SQLiteDataSource {
+
+        private EmailCollationDataSource(SQLiteConfig config) {
+            super(config);
+        }
+
+        @Override
+        public SQLiteConnection getConnection(String username, String password) throws SQLException {
+            SQLiteConnection connection = super.getConnection(username, password);
+            try {
+                // The V3 index relies on this ordering. Version the name when changing the policy.
+                Collation.create(connection, "BOOTCAMP_EMAIL_V1", new Collation() {
+                    @Override
+                    protected int xCompare(String first, String second) {
+                        return first.strip().compareToIgnoreCase(second.strip());
+                    }
+                });
+                return connection;
+            } catch (SQLException | RuntimeException exception) {
+                closeAfterFailure(connection, exception);
+                throw exception;
+            }
+        }
     }
 }

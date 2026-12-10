@@ -13,6 +13,7 @@ public interface DeveloperRegistration {
      * @param name  the developer name
      * @param email the developer email
      * @return the registered developer
+     * @throws DeveloperEmailAlreadyRegisteredException if the email is already registered
      * @throws IllegalArgumentException if the data is invalid
      * @throws IllegalStateException    if persistence fails
      */

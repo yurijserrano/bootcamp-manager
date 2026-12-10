@@ -19,6 +19,7 @@ import br.com.yuriserrano.bootcampmanager.model.ContentAlreadyCompletedException
 import br.com.yuriserrano.bootcampmanager.model.Course;
 import br.com.yuriserrano.bootcampmanager.model.Mentorship;
 import br.com.yuriserrano.bootcampmanager.service.BootcampService;
+import br.com.yuriserrano.bootcampmanager.service.DeveloperEmailAlreadyRegisteredException;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperLookup;
 import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 import br.com.yuriserrano.bootcampmanager.service.EnrollmentService;
@@ -514,6 +515,8 @@ public final class BootcampCli {
             output.println("Developer registered successfully.");
             printDeveloper(developer);
 
+        } catch (DeveloperEmailAlreadyRegisteredException exception) {
+            output.println(exception.getMessage());
         } catch (IllegalArgumentException exception) {
             output.println("Invalid developer data.");
         } catch (IllegalStateException exception) {
