@@ -8,6 +8,9 @@
   <img src="https://img.shields.io/badge/Maven-3.9.16-C71A36?style=for-the-badge&amp;labelColor=30363D" alt="Validated with Maven 3.9.16">
   <img src="https://img.shields.io/badge/SQLite-3.54-0F5176?style=for-the-badge&amp;labelColor=30363D" alt="SQLite 3.54">
   <img src="https://img.shields.io/badge/Test_baseline-451_passed-216E39?style=for-the-badge&amp;labelColor=30363D" alt="Test baseline of 451 passing tests">
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPLv3-7356A8?style=for-the-badge&amp;labelColor=30363D" alt="Licensed under GPL-3.0-only">
+  </a>
 </p>
 
 ## 📖 Overview
@@ -173,6 +176,7 @@ The CLI handles invalid input and business-rule violations with menu feedback. T
 
 ```text
 bootcamp-manager/
+├── LICENSE
 ├── README.md
 ├── pom.xml
 ├── assets/
@@ -271,3 +275,21 @@ Potential improvements include the following work.
 - Give specific reasons when an enrollment is rejected and check that the developer exists before asking for the bootcamp ID.
 - Evaluate a normalized email key as an alternative to the custom collation while preserving email equivalence and stored data.
 - Profile enrollment queries if larger datasets show a measurable slowdown, then optimize the paths that account for it.
+
+## 👨‍💻 Author
+
+**Yuri Serrano**
+
+Original author and maintainer of Bootcamp Manager.
+
+- GitHub: [@yurijserrano](https://github.com/yurijserrano)
+
+## ⚖️ License
+
+Copyright © 2026 Yuri Serrano.
+
+This project is licensed under the GNU General Public License v3.0 only (GPL-3.0-only).
+
+See the [LICENSE](LICENSE) file for the full license text.
+
+Third-party dependencies remain under their respective licenses. The redistribution terms for `extension-functions.c`, which is embedded in SQLite JDBC, remain to be verified for any future distribution that bundles third-party libraries or distributes the combined application.
