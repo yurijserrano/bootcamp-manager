@@ -1058,10 +1058,12 @@ public final class BootcampCli {
      * @param course the course to display
      */
     private void printCourse(Course course) {
+        int durationHours = course.getDurationHours();
+        String unit = durationHours == 1 ? "hour" : "hours";
         output.println("  ID:          " + course.getId());
         output.println("  Title:       " + course.getTitle());
         output.println("  Description: " + course.getDescription());
-        output.println("  Duration:    " + course.getDurationHours() + " hours");
+        output.println("  Duration:    " + durationHours + " " + unit);
         output.println("  XP:          " + course.calculateXp());
     }
 

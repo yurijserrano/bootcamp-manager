@@ -15,6 +15,8 @@ import java.util.List;
 import java.util.Optional;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Content;
@@ -146,6 +148,25 @@ class BootcampCliCourseTest {
                                                 .getContents().isEmpty());
 
                 assertTrue(result.contains("Goodbye!"));
+        }
+
+        @ParameterizedTest
+        @CsvSource({ "1, 1 hour, 10", "2, 2 hours, 20", "8, 8 hours, 80" })
+        void shouldDisplayCourseDurationWhenAddedAndInCatalog(
+                        int hours, String duration, int xp) {
+                registerBootcamp();
+
+                String result = runCli(
+                                "7\n1\nJava Basics\nIntroduction\n" + hours + "\n6\n1\n0\n",
+                                bootcampService);
+
+                String[] sections = result.split("=== Content Catalog ===", -1);
+                assertEquals(2, sections.length);
+                assertTrue(sections[0].contains("Course added successfully."));
+                for (String section : sections) {
+                        assertTrue(section.lines().anyMatch(("  Duration:    " + duration)::equals));
+                        assertTrue(section.lines().anyMatch(("  XP:          " + xp)::equals));
+                }
         }
 
         @Test
