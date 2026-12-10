@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 704"
+     role="img" aria-labelledby="title description">
+  <title id="title">Bootcamp Manager</title>
+  <desc id="description">Vector illustration of a real CLI session showing the main menu, the selection of option 10, and enrollment 1 for João Silva with 40 of 70 XP.</desc>
+  <view id="compact" viewBox="0 0 430 704" preserveAspectRatio="xMinYMid meet"/>
+
+  <rect x="0.5" y="0.5" width="899" height="703" rx="12" fill="#0D1117" stroke="#4A5565"/>
+  <path d="M1 43V12A11 11 0 0 1 12 1h876a11 11 0 0 1 11 11v31Z" fill="#21262D"/>
+  <path d="M1 43.5h898" stroke="#39424E"/>
+  <circle cx="20" cy="22" r="4" fill="#E88480"/>
+  <circle cx="34" cy="22" r="4" fill="#D8AC65"/>
+  <circle cx="48" cy="22" r="4" fill="#77B892"/>
+
+  <g font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace">
+    <text x="75" y="27" font-size="14" fill="#E6EDF3">Bootcamp Manager</text>
+  </g>
+  <g font-family="Consolas, Menlo, 'DejaVu Sans Mono', monospace" font-size="18" fill="#CFD8E3">
+    <text x="32" y="80" fill="#E6EDF3" font-weight="700">=== Bootcamp Manager ===</text>
+    <text x="32" y="100">1 - Find developer by ID</text>
+    <text x="32" y="120">2 - Find developers by name</text>
+    <text x="32" y="140">3 - Register developer</text>
+    <text x="32" y="160">4 - Schedule bootcamp</text>
+    <text x="32" y="180">5 - List bootcamps</text>
+    <text x="32" y="200">6 - Find bootcamp by ID</text>
+    <text x="32" y="220">7 - Add course to bootcamp</text>
+    <text x="32" y="240">8 - Add mentorship to bootcamp</text>
+    <text x="32" y="260">9 - Enroll developer in bootcamp</text>
+    <text x="32" y="280">10 - Find enrollment by ID</text>
+    <text x="32" y="300">11 - List enrollments</text>
+    <text x="32" y="320">12 - Complete content</text>
+    <text x="32" y="340">0 - Exit</text>
+    <text x="32" y="360">Choose an option: 10</text>
+    <text x="32" y="380">Enrollment ID: 1</text>
+    <text x="32" y="420" fill="#7EE787">Enrollment found.</text>
+    <text x="32" y="440">Enrollment ID: 1</text>
+    <text x="32" y="460">Developer: João Silva</text>
+    <text x="32" y="480">Bootcamp: Java Foundations</text>
+    <text x="32" y="500">Completed contents: 1</text>
+    <text x="32" y="520">Pending contents: 1</text>
+    <text x="32" y="540" fill="#A5D6FF">Earned XP: 40</text>
+    <text x="32" y="560">Total available XP: 70</text>
+    <text x="32" y="600">Completed contents:</text>
+    <text x="54" y="620">  1 - Java Basics (40 XP)</text>
+    <text x="32" y="660">Pending contents:</text>
+    <text x="54" y="680">  2 - Career Q&amp;A (30 XP)</text>
+  </g>
+</svg>
