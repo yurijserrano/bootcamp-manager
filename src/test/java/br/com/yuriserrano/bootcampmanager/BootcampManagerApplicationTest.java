@@ -272,6 +272,40 @@ class BootcampManagerApplicationTest {
         }
 
         @Test
+        void shouldKeepCliAvailableWhenPersistedDeveloperIsInvalid() throws Exception {
+                Path databasePath = tempDir.resolve("invalid-developer.db");
+                SqliteConnectionFactory factory = BootcampManagerApplication.initializeDatabase(databasePath);
+                SqliteDeveloperDao dao = new SqliteDeveloperDao(factory);
+                dao.insert(new Developer(29L, "Ruth Almeida", "ruth@example.com"));
+                dao.insert(new Developer(30L, "Ruth Santos", "ruth.santos@example.com"));
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+                        assertEquals(1, statement.executeUpdate(
+                                        "UPDATE developers SET email = char(9) WHERE id = 30"));
+                }
+
+                StringWriter output = new StringWriter();
+                StringWriter errors = new StringWriter();
+                int exitCode = BootcampManagerApplication.start(
+                                new String[] { databasePath.toString() },
+                                new StringReader("2\nRuth\n1\n30\n1\n29\n0\n"),
+                                output,
+                                errors);
+
+                String result = output.toString();
+                assertEquals(0, exitCode);
+                assertTrue(result.contains("Unable to retrieve developers."));
+                assertTrue(result.contains("Unable to retrieve developer."));
+                assertFalse(result.contains("Invalid developer name."));
+                assertFalse(result.contains("developers found."));
+                assertFalse(result.contains("Ruth Santos"));
+                assertTrue(result.contains("Name:   Ruth Almeida"));
+                assertTrue(result.contains("Goodbye!"));
+                assertTrue(errors.toString().isEmpty());
+        }
+
+        @Test
         void shouldRegisterAndFindDeveloperThroughCli()
                         throws Exception {
 

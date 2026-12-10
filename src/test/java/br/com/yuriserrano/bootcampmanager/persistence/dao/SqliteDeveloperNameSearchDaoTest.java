@@ -101,6 +101,16 @@ class SqliteDeveloperNameSearchDaoTest {
     }
 
     @Test
+    void shouldRejectSearchFragmentsThatNormalizeToBlank() throws Exception {
+        dao.insert(new Developer(1L, "Yuri Serrano", "yuri@example.com"));
+
+        assertThrows(IllegalArgumentException.class,
+                () -> dao.findByName("\u0301"));
+        assertThrows(IllegalArgumentException.class,
+                () -> dao.findByName("\u0301 \u0300"));
+    }
+
+    @Test
     void shouldPropagateSQLExceptionWhenSchemaIsMissing() {
         SqliteDeveloperDao unmigratedDao = new SqliteDeveloperDao(
                 new SqliteConnectionFactory(

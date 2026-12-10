@@ -106,12 +106,7 @@ public final class SqliteDeveloperDao {
                     return Optional.empty();
                 }
 
-                Developer developer = new Developer(
-                        results.getLong("id"),
-                        results.getString("name"),
-                        results.getString("email"));
-
-                return Optional.of(developer);
+                return Optional.of(readDeveloper(results));
             }
         }
     }
@@ -121,11 +116,15 @@ public final class SqliteDeveloperDao {
      *
      * @param name the name or partial name to search for
      * @return matching developers ordered by normalized name and ID
-     * @throws IllegalArgumentException if name is null or blank
+     * @throws IllegalArgumentException if the search fragment is null
+     *                                  or blank after normalization
      * @throws SQLException             if the database query fails
      */
     public List<Developer> findByName(String name) throws SQLException {
         String normalizedName = DeveloperNameNormalizer.normalize(name);
+        if (normalizedName.isBlank()) {
+            throw new IllegalArgumentException("Developer search fragment cannot be blank");
+        }
 
         String escapedName = normalizedName
                 .replace("!", "!!")
@@ -148,14 +147,24 @@ public final class SqliteDeveloperDao {
                 List<Developer> developers = new ArrayList<>();
 
                 while (results.next()) {
-                    developers.add(new Developer(
-                            results.getLong("id"),
-                            results.getString("name"),
-                            results.getString("email")));
+                    developers.add(readDeveloper(results));
                 }
 
                 return developers;
             }
+        }
+    }
+
+    private Developer readDeveloper(ResultSet results) throws SQLException {
+        long id = results.getLong("id");
+        String name = results.getString("name");
+        String email = results.getString("email");
+
+        try {
+            return new Developer(id, name, email);
+        } catch (IllegalArgumentException exception) {
+            throw new SQLException("Invalid persisted developer data. Developer ID: " + id,
+                    exception);
         }
     }
 

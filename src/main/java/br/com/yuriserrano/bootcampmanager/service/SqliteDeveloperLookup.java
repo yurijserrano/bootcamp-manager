@@ -46,7 +46,8 @@ public final class SqliteDeveloperLookup implements DeveloperLookup {
      *
      * @param name the name or search fragment
      * @return matching developers ordered by normalized name and ID
-     * @throws IllegalArgumentException if name is null or blank
+     * @throws IllegalArgumentException if the search fragment is null
+     *                                  or blank after normalization
      * @throws IllegalStateException    if the database query fails
      */
     @Override
