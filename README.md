@@ -4,6 +4,7 @@
 <h1 align="center">Bootcamp Manager</h1>
 <p align="center">Schedule bootcamps, enroll developers, and track learning progress and experience points (XP).</p>
 <p align="center">
+  <img src="https://img.shields.io/badge/Version-1.0.0-546E7A?style=for-the-badge&amp;labelColor=30363D" alt="Project version 1.0.0">
   <img src="https://img.shields.io/badge/Java-21-A24F00?style=for-the-badge&amp;labelColor=30363D" alt="Java 21">
   <img src="https://img.shields.io/badge/Maven-3.9.16-C71A36?style=for-the-badge&amp;labelColor=30363D" alt="Validated with Maven 3.9.16">
   <img src="https://img.shields.io/badge/SQLite-3.54-0F5176?style=for-the-badge&amp;labelColor=30363D" alt="SQLite 3.54">
@@ -292,4 +293,4 @@ This project is licensed under the GNU General Public License v3.0 only (GPL-3.0
 
 See the [LICENSE](LICENSE) file for the full license text.
 
-Third-party dependencies remain under their respective licenses. The redistribution terms for `extension-functions.c`, which is embedded in SQLite JDBC, remain to be verified for any future distribution that bundles third-party libraries or distributes the combined application.
+Third-party dependencies remain under their respective licenses.

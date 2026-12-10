@@ -7,10 +7,31 @@
 
     <groupId>br.com.yuriserrano</groupId>
     <artifactId>bootcamp-manager</artifactId>
-    <version>0.1.0-SNAPSHOT</version>
+    <version>1.0.0</version>
 
     <name>Bootcamp Manager</name>
     <description>A Java application for managing bootcamps and developer progress.</description>
+    <url>https://github.com/yurijserrano/bootcamp-manager</url>
+
+    <licenses>
+        <license>
+            <name>GNU General Public License v3.0 only (GPL-3.0-only)</name>
+            <url>https://www.gnu.org/licenses/gpl-3.0.html</url>
+            <distribution>repo</distribution>
+        </license>
+    </licenses>
+
+    <developers>
+        <developer>
+            <id>yurijserrano</id>
+            <name>Yuri Serrano</name>
+            <url>https://github.com/yurijserrano</url>
+            <roles>
+                <role>author</role>
+                <role>maintainer</role>
+            </roles>
+        </developer>
+    </developers>
 
     <properties>
         <maven.compiler.release>21</maven.compiler.release>
