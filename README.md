@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/java-project-mark.svg" alt="Java project mark with a stylized coffee cup" width="108" height="111">
+  <img src="assets/java-project-mark.svg" alt="Java project mark with a stylized coffee cup" width="160" height="164">
 </p>
 <h1 align="center">Bootcamp Manager</h1>
 <p align="center">Schedule bootcamps, enroll developers, and track learning progress and experience points (XP).</p>
