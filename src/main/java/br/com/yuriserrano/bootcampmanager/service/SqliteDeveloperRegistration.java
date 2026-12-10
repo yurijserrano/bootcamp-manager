@@ -29,16 +29,6 @@ public final class SqliteDeveloperRegistration implements DeveloperRegistration 
      */
     @Override
     public Developer register(String name, String email) {
-        if (name == null || name.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Developer name cannot be blank");
-        }
-
-        if (email == null || email.isBlank()) {
-            throw new IllegalArgumentException(
-                    "Developer email cannot be blank");
-        }
-
         try {
             return developerDao.insertWithGeneratedId(name, email);
         } catch (SQLException exception) {

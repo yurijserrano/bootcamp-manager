@@ -8,7 +8,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
+import java.sql.ResultSet;
 import java.sql.SQLException;
+import java.sql.Statement;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -47,6 +49,40 @@ class SqliteDeveloperDaoTest {
         assertEquals(1, restored.getId());
         assertEquals("Ruth", restored.getName());
         assertEquals("ruth@example.com", restored.getEmail());
+    }
+
+    @Test
+    void shouldReportFailedGeneratedInsertWhenReaderBlocksCommit() throws Exception {
+        SqliteConnectionFactory factory = createFactory();
+        new SqliteSchemaMigrator(factory).migrate();
+        SqliteDeveloperDao dao = new SqliteDeveloperDao(factory);
+
+        try (Connection reader = factory.openReadTransaction()) {
+            assertTrue(dao.findById(reader, 1L).isEmpty());
+            SQLException failure = assertThrows(SQLException.class,
+                    () -> dao.insertWithGeneratedId("Ruth", "ruth@example.com"));
+            assertEquals(5, failure.getErrorCode() & 0xFF, "Expected SQLITE_BUSY");
+        }
+
+        assertTrue(dao.findByName("Ruth").isEmpty());
+        Developer retry = dao.insertWithGeneratedId("Ruth", "ruth@example.com");
+        assertEquals(retry.getId(), dao.findByName("Ruth").getFirst().getId());
+    }
+
+    @Test
+    void shouldRejectBlankEmailBeforePersistingGeneratedDeveloper() throws Exception {
+        SqliteConnectionFactory factory = createFactory();
+        new SqliteSchemaMigrator(factory).migrate();
+        SqliteDeveloperDao dao = new SqliteDeveloperDao(factory);
+
+        assertThrows(IllegalArgumentException.class,
+                () -> dao.insertWithGeneratedId("Ruth", "\t"));
+        try (Connection connection = factory.openConnection();
+                Statement statement = connection.createStatement();
+                ResultSet rows = statement.executeQuery("SELECT count(*) FROM developers")) {
+            assertTrue(rows.next());
+            assertEquals(0, rows.getInt(1));
+        }
     }
 
     @Test

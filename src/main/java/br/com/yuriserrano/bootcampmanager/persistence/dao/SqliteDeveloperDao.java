@@ -165,6 +165,7 @@ public final class SqliteDeveloperDao {
      * @param name  the developer name
      * @param email the developer email
      * @return the persisted developer with its generated ID
+     * @throws IllegalArgumentException if the name or email is null or blank
      * @throws SQLException if the insertion fails
      */
     public Developer insertWithGeneratedId(String name, String email)
@@ -176,6 +177,7 @@ public final class SqliteDeveloperDao {
                 RETURNING id
                 """;
 
+        Developer.validateDetails(name, email);
         String normalizedName = DeveloperNameNormalizer.normalize(name);
 
         try (Connection connection = connectionFactory.openConnection();
@@ -193,6 +195,10 @@ public final class SqliteDeveloperDao {
 
                 long generatedId = results.getLong("id");
 
+                // Stepping to SQLITE_DONE completes the autocommit write and reports failures.
+                if (results.next()) {
+                    throw new SQLException("Developer insertion returned more than one generated ID");
+                }
                 return new Developer(generatedId, name, email);
             }
         }

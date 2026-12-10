@@ -129,6 +129,28 @@ class SqliteBootcampDaoTest {
         }
 
         @Test
+        void shouldReportFailedGeneratedInsertWhenReaderBlocksCommit() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+
+                try (Connection reader = factory.openReadTransaction()) {
+                        assertTrue(dao.findById(reader, 1L).isEmpty());
+
+                        SQLException failure = assertThrows(SQLException.class,
+                                        () -> dao.insertWithGeneratedId(
+                                                        "Java Bootcamp", "Java Training",
+                                                        START_DATE, END_DATE));
+                        assertEquals(5, failure.getErrorCode() & 0xFF, "Expected SQLITE_BUSY");
+                }
+
+                assertTrue(dao.findAllById().isEmpty());
+                Bootcamp retry = dao.insertWithGeneratedId(
+                                "Java Bootcamp", "Java Training", START_DATE, END_DATE);
+                assertEquals(retry.getId(), dao.findAllById().getFirst().getId());
+        }
+
+        @Test
         void shouldPersistLockedCatalog() throws Exception {
                 SqliteConnectionFactory factory = createFactory();
                 new SqliteSchemaMigrator(factory).migrate();

@@ -499,6 +499,10 @@ public final class SqliteBootcampDao {
 
                 long generatedId = results.getLong("id");
 
+                // Stepping to SQLITE_DONE completes the autocommit write and reports failures.
+                if (results.next()) {
+                    throw new SQLException("Bootcamp insertion returned more than one generated ID");
+                }
                 return new Bootcamp(
                         generatedId,
                         trimmedName,

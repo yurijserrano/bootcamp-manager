@@ -25,6 +25,20 @@ public class Developer {
             );
         }
 
+        validateDetails(name, email);
+        this.id = id;
+        this.name = name.strip();
+        this.email = email.strip();
+    }
+
+    /**
+     * Validates identity information before an identifier is assigned.
+     *
+     * @param name the developer name
+     * @param email the developer email address
+     * @throws IllegalArgumentException if either argument is null or blank
+     */
+    public static void validateDetails(String name, String email) {
         if (name == null || name.isBlank()) {
             throw new IllegalArgumentException(
                 "Developer name cannot be blank"
@@ -36,10 +50,6 @@ public class Developer {
                 "Developer email cannot be blank"
             );
         }
-
-        this.id = id;
-        this.name = name.strip();
-        this.email = email.strip();
     }
 
     public long getId() {
