@@ -88,6 +88,47 @@ class SqliteBootcampDaoTest {
         }
 
         @Test
+        void shouldRollBackContentWhenCommitFails() throws Exception {
+                SqliteConnectionFactory factory = createFactory();
+                new SqliteSchemaMigrator(factory).migrate();
+                SqliteBootcampDao dao = new SqliteBootcampDao(factory);
+                dao.insert(createBootcamp());
+                dao.addCourse(1L, "Java Basics", "Introduction", 8);
+
+                try (Connection connection = factory.openConnection();
+                                Statement statement = connection.createStatement()) {
+                        statement.execute("""
+                                        CREATE TABLE required_mentorships (
+                                            id INTEGER REFERENCES bootcamps(id)
+                                                DEFERRABLE INITIALLY DEFERRED
+                                        )
+                                        """);
+                        statement.execute("""
+                                        CREATE TRIGGER require_mentorship_bootcamp
+                                        AFTER INSERT ON contents
+                                        WHEN NEW.kind = 'MENTORSHIP'
+                                        BEGIN
+                                            INSERT INTO required_mentorships VALUES (999);
+                                        END
+                                        """);
+                }
+
+                SQLException failure = assertThrows(SQLException.class,
+                                () -> dao.addMentorship(1L, "Career Guidance",
+                                                "Career Mentorship", START_DATE));
+                assertTrue(failure.getMessage().contains("FOREIGN KEY constraint failed"));
+                assertEquals(0, failure.getSuppressed().length);
+
+                Bootcamp restored = dao.findById(1L).orElseThrow();
+                assertEquals(1, restored.getContents().size());
+                assertEquals("Java Basics", restored.getContents().getFirst().getTitle());
+
+                Course next = dao.addCourse(1L, "Advanced Java", "Practice", 12);
+                assertEquals(2L, next.getId());
+                assertEquals(2, dao.findById(1L).orElseThrow().getContents().size());
+        }
+
+        @Test
         void shouldPersistLockedCatalog() throws Exception {
                 SqliteConnectionFactory factory = createFactory();
                 new SqliteSchemaMigrator(factory).migrate();

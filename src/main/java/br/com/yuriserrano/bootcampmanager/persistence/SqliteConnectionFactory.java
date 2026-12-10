@@ -86,11 +86,12 @@ public final class SqliteConnectionFactory {
      * Commits an active write transaction without starting another one.
      * The caller must close the connection after a successful commit.
      *
-     * @param connection the connection with an active immediate transaction
+     * @param connection the SQLite connection with an active write transaction
      * @throws SQLException if the transaction cannot be committed
      */
     public static void commitAndEndTransaction(Connection connection) throws SQLException {
-        // SQLite JDBC's commit() issues COMMIT followed by another BEGIN IMMEDIATE.
+        // SQLite JDBC's commit() immediately starts another transaction, which can
+        // fail for IMMEDIATE mode even after the original write has committed.
         try (Statement statement = connection.createStatement()) {
             statement.execute("COMMIT");
         }

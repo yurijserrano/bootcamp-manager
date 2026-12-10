@@ -164,7 +164,7 @@ public final class SqliteBootcampDao {
                     lockCatalog(connection, bootcamp.getId());
                 }
 
-                connection.commit();
+                SqliteConnectionFactory.commitAndEndTransaction(connection);
             } catch (SQLException | RuntimeException exception) {
                 try {
                     connection.rollback();
@@ -717,7 +717,7 @@ public final class SqliteBootcampDao {
                     }
                 }
 
-                connection.commit();
+                SqliteConnectionFactory.commitAndEndTransaction(connection);
 
                 return content;
 
