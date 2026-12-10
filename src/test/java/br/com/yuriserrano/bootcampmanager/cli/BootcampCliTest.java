@@ -24,6 +24,8 @@ import br.com.yuriserrano.bootcampmanager.service.DeveloperRegistration;
 import br.com.yuriserrano.bootcampmanager.support.UnusedEnrollmentService;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 class BootcampCliTest {
 
@@ -110,8 +112,9 @@ class BootcampCliTest {
                 assertFalse(output.toString().contains("Goodbye!"));
         }
 
-        @Test
-        void shouldDisplayDeveloperWhenFound() {
+        @ParameterizedTest
+        @ValueSource(strings = { "", "\u2003" })
+        void shouldDisplayDeveloperWhenFound(String padding) {
                 StringWriter output = new StringWriter();
                 AtomicLong requestedId = new AtomicLong();
 
@@ -123,7 +126,7 @@ class BootcampCliTest {
                 });
 
                 BootcampCli cli = new BootcampCli(
-                                new StringReader("1\n7\n0\n"),
+                                new StringReader("1\n" + padding + "7" + padding + "\n0\n"),
                                 output,
                                 lookup,
                                 UNUSED_REGISTRATION,

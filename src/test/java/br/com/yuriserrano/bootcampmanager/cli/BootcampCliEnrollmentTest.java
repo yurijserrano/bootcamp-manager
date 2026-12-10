@@ -15,6 +15,8 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import br.com.yuriserrano.bootcampmanager.model.Bootcamp;
 import br.com.yuriserrano.bootcampmanager.model.Course;
@@ -67,8 +69,9 @@ class BootcampCliEnrollmentTest {
         assertFalse(result.contains("Invalid option."));
     }
 
-    @Test
-    void shouldEnrollDeveloperAndDisplayDetails() {
+    @ParameterizedTest
+    @ValueSource(strings = { " ", "\u2003" })
+    void shouldEnrollDeveloperAndDisplayDetails(String padding) {
         Developer developer = new Developer(
                 1L, "Beatriz", "beatriz@example.com");
 
@@ -118,7 +121,8 @@ class BootcampCliEnrollmentTest {
         };
 
         String result = runCli(
-                "9\n 1 \n 2 \n0\n",
+                "9\n" + padding + "1" + padding + "\n"
+                        + padding + "2" + padding + "\n0\n",
                 service);
 
         assertEquals(1, calls.get());

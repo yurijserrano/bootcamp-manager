@@ -278,6 +278,7 @@ class BootcampCliMentorshipTest {
                                 "invalid",
                                 "20/01/2027",
                                 "2027-02-30",
+                                "+10000-01-01",
                                 "2027-01-32")) {
 
                         String result = runCli(

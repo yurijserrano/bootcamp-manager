@@ -117,6 +117,23 @@ class BootcampCliSchedulingTest {
     }
 
     @Test
+    void shouldRejectStartDateWithExpandedYearBeforeRequestingEndDate() {
+        String result = runCli(
+                "4\nJava Developer\nJava Training\n+10000-01-01\n0\n");
+
+        assertRejected(result, "Invalid start date.");
+        assertFalse(result.contains("End date (yyyy-MM-dd):"));
+    }
+
+    @Test
+    void shouldRejectEndDateWithExpandedYear() {
+        String result = runCli(
+                "4\nJava Developer\nJava Training\n9999-12-31\n+10000-01-01\n0\n");
+
+        assertRejected(result, "Invalid end date.");
+    }
+
+    @Test
     void shouldRejectBootcampStartingInThePast() {
         String result = runCli(
                 "4\nJava Developer\nJava Training\n"

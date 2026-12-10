@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Scanner;
+import java.util.regex.Pattern;
 
 import br.com.yuriserrano.bootcampmanager.model.Developer;
 import br.com.yuriserrano.bootcampmanager.model.Enrollment;
@@ -26,6 +27,8 @@ import br.com.yuriserrano.bootcampmanager.service.EnrollmentService;
  * Provides a simple interactive menu for Bootcamp Manager.
  */
 public final class BootcampCli {
+
+    private static final Pattern DATE_FORMAT = Pattern.compile("[0-9]{4}-[0-9]{2}-[0-9]{2}");
 
     private final Scanner input;
     private final PrintWriter output;
@@ -232,6 +235,14 @@ public final class BootcampCli {
         return id;
     }
 
+    private LocalDate readDate() {
+        String date = input.nextLine().strip();
+        if (!DATE_FORMAT.matcher(date).matches()) {
+            throw new DateTimeParseException("Expected yyyy-MM-dd", date, 0);
+        }
+        return LocalDate.parse(date);
+    }
+
     /**
      * Lists enrollments in service order with their progress
      * and experience point summaries.
@@ -289,14 +300,8 @@ public final class BootcampCli {
         long enrollmentId;
 
         try {
-            enrollmentId = Long.parseLong(input.nextLine().strip());
-
+            enrollmentId = readPositiveId();
         } catch (NumberFormatException exception) {
-            output.println("Invalid enrollment ID.");
-            return true;
-        }
-
-        if (enrollmentId <= 0) {
             output.println("Invalid enrollment ID.");
             return true;
         }
@@ -334,17 +339,11 @@ public final class BootcampCli {
             return false;
         }
 
-        String rawDeveloperId = input.nextLine().trim();
         long developerId;
 
         try {
-            developerId = Long.parseLong(rawDeveloperId);
+            developerId = readPositiveId();
         } catch (NumberFormatException exception) {
-            output.println("Invalid developer ID.");
-            return true;
-        }
-
-        if (developerId <= 0) {
             output.println("Invalid developer ID.");
             return true;
         }
@@ -356,17 +355,11 @@ public final class BootcampCli {
             return false;
         }
 
-        String rawBootcampId = input.nextLine().trim();
         long bootcampId;
 
         try {
-            bootcampId = Long.parseLong(rawBootcampId);
+            bootcampId = readPositiveId();
         } catch (NumberFormatException exception) {
-            output.println("Invalid bootcamp ID.");
-            return true;
-        }
-
-        if (bootcampId <= 0) {
             output.println("Invalid bootcamp ID.");
             return true;
         }
@@ -403,17 +396,11 @@ public final class BootcampCli {
             return false;
         }
 
-        String rawId = input.nextLine().trim();
         long id;
 
         try {
-            id = Long.parseLong(rawId);
+            id = readPositiveId();
         } catch (NumberFormatException exception) {
-            output.println("Invalid developer ID.");
-            return true;
-        }
-
-        if (id <= 0) {
             output.println("Invalid developer ID.");
             return true;
         }
@@ -580,7 +567,7 @@ public final class BootcampCli {
         LocalDate startDate;
 
         try {
-            startDate = LocalDate.parse(input.nextLine().strip());
+            startDate = readDate();
         } catch (DateTimeParseException exception) {
             output.println("Invalid start date.");
             return true;
@@ -596,7 +583,7 @@ public final class BootcampCli {
         LocalDate endDate;
 
         try {
-            endDate = LocalDate.parse(input.nextLine().strip());
+            endDate = readDate();
         } catch (DateTimeParseException exception) {
             output.println("Invalid end date.");
             return true;
@@ -668,13 +655,8 @@ public final class BootcampCli {
         long id;
 
         try {
-            id = Long.parseLong(input.nextLine().strip());
+            id = readPositiveId();
         } catch (NumberFormatException exception) {
-            output.println("Invalid bootcamp ID.");
-            return true;
-        }
-
-        if (id <= 0) {
             output.println("Invalid bootcamp ID.");
             return true;
         }
@@ -718,13 +700,8 @@ public final class BootcampCli {
         long bootcampId;
 
         try {
-            bootcampId = Long.parseLong(input.nextLine().strip());
+            bootcampId = readPositiveId();
         } catch (NumberFormatException exception) {
-            output.println("Invalid bootcamp ID.");
-            return true;
-        }
-
-        if (bootcampId <= 0) {
             output.println("Invalid bootcamp ID.");
             return true;
         }
@@ -839,13 +816,8 @@ public final class BootcampCli {
         long bootcampId;
 
         try {
-            bootcampId = Long.parseLong(input.nextLine().strip());
+            bootcampId = readPositiveId();
         } catch (NumberFormatException exception) {
-            output.println("Invalid bootcamp ID.");
-            return true;
-        }
-
-        if (bootcampId <= 0) {
             output.println("Invalid bootcamp ID.");
             return true;
         }
@@ -910,7 +882,7 @@ public final class BootcampCli {
         LocalDate date;
 
         try {
-            date = LocalDate.parse(input.nextLine().strip());
+            date = readDate();
         } catch (DateTimeParseException exception) {
             output.println("Invalid mentorship date.");
             return true;
